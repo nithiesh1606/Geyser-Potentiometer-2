@@ -19,19 +19,28 @@
 
   const MOTOR_ACTIVE_THRESHOLD_V = 2.0;
 
-  // Interface & potentiometer state
-  const uiState = {
-    potentiometer: {
-      position: 0.5,       // Rendered position, clamped 0.0..1.0
-      targetPosition: 0.5, // Target position for smooth movement
+  function createNode(id, defaultPos = 0.5) {
+    return {
+      id,
+      position: defaultPos,
+      targetPosition: defaultPos,
       voltageIn: 12.0,
-      voltageA: 6.0, // Left-side / Motor A tap
-      voltageB: 6.0, // Right-side / Motor B tap
-      percentA: 50,
-      percentB: 50,
+      voltageA: +(12.0 * (1 - defaultPos)).toFixed(1),
+      voltageB: +(12.0 * defaultPos).toFixed(1),
+      percentA: Math.round((1 - defaultPos) * 100),
+      percentB: Math.round(defaultPos * 100),
       isDragging: false,
       isHovered: false,
-      moveFeedback: 0, // 0..1 visual pulse when slider moves
+      moveFeedback: 0,
+    };
+  }
+
+  // Interface & multi-node potentiometer state
+  const uiState = {
+    nodes: [createNode(1, 0.5), createNode(2, 0.35)],
+    activeNodeIndex: 0,
+    get potentiometer() {
+      return this.nodes[this.activeNodeIndex];
     },
     pressurePsi: 32,
     pressureState: "SAFE",
@@ -198,6 +207,10 @@
       loadLevel(uiState.level);
     } else if ((e.key === "n" || e.key === "N" || e.key === "2") && (uiState.levelComplete || uiState.level === 1)) {
       if (uiState.levelComplete || e.key === "2") loadLevel(2);
+    } else if (e.key === "Tab") {
+      e.preventDefault();
+      uiState.activeNodeIndex = (uiState.activeNodeIndex + 1) % uiState.nodes.length;
+      syncMotorsFromPotentiometer();
     } else if (e.key === "1") {
       loadLevel(1);
     }
@@ -745,7 +758,30 @@
   }
 
   function drawPotentiometerPanel(x, y, w, h) {
-    drawPanelCard(x, y, w, h, "VENT-STEAM POTENTIOMETER");
+    drawPanelCard(x, y, w, h, `POTENTIOMETER • NODE ${uiState.activeNodeIndex + 1}`);
+
+    // Node station switcher pills (N1 / N2)
+    uiState.nodes.forEach((node, idx) => {
+      const pillW = 46;
+      const pillX = x + w - 12 - (uiState.nodes.length - idx) * (pillW + 4);
+      const pillY = y + 6;
+      const isSelected = idx === uiState.activeNodeIndex;
+
+      ctx.fillStyle = isSelected ? "rgba(56, 189, 248, 0.25)" : "rgba(30, 41, 59, 0.7)";
+      ctx.beginPath();
+      ctx.roundRect(pillX, pillY, pillW, 16, 4);
+      ctx.fill();
+
+      ctx.strokeStyle = isSelected ? "#38bdf8" : "#334155";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = isSelected ? "#e0f2fe" : "#94a3b8";
+      ctx.font = "700 9px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`N${node.id}:${node.voltageA.toFixed(0)}V`, pillX + pillW / 2, pillY + 8);
+    });
 
     const pot = uiState.potentiometer;
     const trackX = x + 18;
