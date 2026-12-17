@@ -188,9 +188,9 @@
   }));
 
   const geysers = [
-    { x: 185, y: GROUND_Y + 4, width: 64, height: 34, poolColor: "#38bdf8" },
-    { x: 480, y: GROUND_Y + 2, width: 82, height: 42, poolColor: "#22d3ee" },
-    { x: 785, y: GROUND_Y + 6, width: 68, height: 36, poolColor: "#38bdf8" },
+    { x: 185, y: GROUND_Y + 4, width: 64, height: 34, poolColor: "#38bdf8", active: true, eruption: 0 },
+    { x: 480, y: GROUND_Y + 2, width: 82, height: 42, poolColor: "#22d3ee", active: true, eruption: 0 },
+    { x: 785, y: GROUND_Y + 6, width: 68, height: 36, poolColor: "#38bdf8", active: true, eruption: 0 },
   ];
 
   function drawSkyAndAtmosphere() {
@@ -307,13 +307,16 @@
 
   function drawGeysers() {
     geysers.forEach((g) => {
-      const poolGlow = ctx.createRadialGradient(g.x, g.y - g.height + 4, 4, g.x, g.y - g.height + 4, 46);
-      poolGlow.addColorStop(0, "rgba(56, 189, 248, 0.45)");
-      poolGlow.addColorStop(1, "rgba(56, 189, 248, 0)");
-      ctx.fillStyle = poolGlow;
-      ctx.beginPath();
-      ctx.arc(g.x, g.y - g.height + 4, 46, 0, Math.PI * 2);
-      ctx.fill();
+      if (g.active) {
+        const glowRadius = 46 + g.eruption * 22;
+        const poolGlow = ctx.createRadialGradient(g.x, g.y - g.height + 4, 4, g.x, g.y - g.height + 4, glowRadius);
+        poolGlow.addColorStop(0, g.eruption > 0.2 ? "rgba(248, 113, 113, 0.55)" : "rgba(56, 189, 248, 0.45)");
+        poolGlow.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = poolGlow;
+        ctx.beginPath();
+        ctx.arc(g.x, g.y - g.height + 4, glowRadius, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       ctx.fillStyle = "#3a4b59";
       ctx.beginPath();
@@ -329,32 +332,54 @@
       ctx.ellipse(g.x, g.y - g.height, g.width * 0.25, 6, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = g.poolColor;
+      // Active vs inactive vent pool
+      ctx.fillStyle = g.active ? (g.eruption > 0.2 ? "#fb923c" : g.poolColor) : "#334155";
       ctx.beginPath();
       ctx.ellipse(g.x, g.y - g.height, g.width * 0.16, 3.5, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // Basic eruption jet effect when erupting
+      if (g.active && g.eruption > 0.05) {
+        const jetH = 55 + g.eruption * 110;
+        const jetGrad = ctx.createLinearGradient(g.x, g.y - g.height, g.x, g.y - g.height - jetH);
+        jetGrad.addColorStop(0, "rgba(186, 230, 253, 0.85)");
+        jetGrad.addColorStop(1, "rgba(224, 242, 254, 0)");
+        ctx.fillStyle = jetGrad;
+        ctx.beginPath();
+        ctx.moveTo(g.x - 6, g.y - g.height);
+        ctx.lineTo(g.x - 14 - g.eruption * 8, g.y - g.height - jetH);
+        ctx.lineTo(g.x + 14 + g.eruption * 8, g.y - g.height - jetH);
+        ctx.lineTo(g.x + 6, g.y - g.height);
+        ctx.closePath();
+        ctx.fill();
+      }
     });
   }
 
   function drawSteam() {
+    const pressureFactor = 0.6 + (uiState.pressurePsi / 100) * 1.4;
+    const maxHeight = 120 + (uiState.pressurePsi / 100) * 90;
+
     steamParticles.forEach((p) => {
       const g = geysers[p.geyserIndex];
-      const progress = p.yOffset / 150;
-      const alpha = p.alpha * (1 - progress);
+      if (!g.active) return;
 
-      ctx.fillStyle = `rgba(224, 242, 254, ${alpha.toFixed(3)})`;
+      const progress = p.yOffset / maxHeight;
+      const alpha = p.alpha * (1 - progress) * (0.8 + g.eruption * 0.5);
+
+      ctx.fillStyle = `rgba(224, 242, 254, ${Math.max(0, Math.min(0.65, alpha)).toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(
         g.x + p.xOffset + Math.sin(p.yOffset * 0.04) * 6,
         g.y - g.height - 8 - p.yOffset,
-        p.radius * (0.7 + progress * 0.8),
+        p.radius * (0.7 + progress * 0.9),
         0,
         Math.PI * 2
       );
       ctx.fill();
 
-      p.yOffset += p.speed;
-      if (p.yOffset > 150) {
+      p.yOffset += p.speed * pressureFactor * (1 + g.eruption * 0.9);
+      if (p.yOffset > maxHeight) {
         p.yOffset = 0;
         p.xOffset = (Math.random() - 0.5) * 18;
       }
@@ -730,8 +755,23 @@
     }
   }
 
+  function updateVents() {
+    const isWarning = uiState.pressurePsi >= PRESSURE_WARNING_PSI;
+    const isCritical = uiState.pressurePsi >= PRESSURE_CRITICAL_PSI;
+
+    geysers[0].active = uiState.motorA.active || isWarning;
+    geysers[1].active = true;
+    geysers[2].active = uiState.motorB.active || isWarning;
+
+    const targetEruption = isCritical ? 0.75 + 0.25 * Math.sin(performance.now() * 0.01) : 0;
+    geysers.forEach((g) => {
+      g.eruption += (targetEruption - g.eruption) * 0.08;
+    });
+  }
+
   function render() {
     updatePressure();
+    updateVents();
 
     const pot = uiState.potentiometer;
     const keySpeed = 0.015;
