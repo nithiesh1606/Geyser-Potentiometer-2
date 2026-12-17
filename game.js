@@ -48,6 +48,8 @@
     eruptionCycleActive: false,
     level: 1,
     levelName: "CALM BASIN",
+    unlockedLevel: 1,
+    showLevelSelect: false,
     levelComplete: false,
     energy: 100,
     maxEnergy: 100,
@@ -205,16 +207,18 @@
       keysPressed.probeLeft = true;
     } else if (e.key === "l" || e.key === "L") {
       keysPressed.probeRight = true;
+    } else if (e.key === "m" || e.key === "M") {
+      uiState.showLevelSelect = !uiState.showLevelSelect;
     } else if ((e.key === "r" || e.key === "R") && uiState.levelComplete) {
       loadLevel(uiState.level);
-    } else if ((e.key === "n" || e.key === "N" || e.key === "2") && (uiState.levelComplete || uiState.level === 1)) {
-      if (uiState.levelComplete || e.key === "2") loadLevel(2);
+    } else if ((e.key === "n" || e.key === "N") && uiState.levelComplete && uiState.level < 5) {
+      loadLevel(uiState.level + 1);
     } else if (e.key === "Tab") {
       e.preventDefault();
       uiState.activeNodeIndex = (uiState.activeNodeIndex + 1) % uiState.nodes.length;
       syncMotorsFromPotentiometer();
-    } else if (e.key === "1") {
-      loadLevel(1);
+    } else if (["1", "2", "3", "4", "5"].includes(e.key)) {
+      loadLevel(Number(e.key));
     }
   });
 
@@ -379,57 +383,121 @@
     ctx.restore();
   }
 
+  const LEVELS = {
+    1: {
+      name: "CALM BASIN",
+      startPsi: 32,
+      buildup: 0.025,
+      tolerance: 0.4,
+      totalObjectives: 3,
+      targetA: 8.4,
+      sky: ["#121c2b", "#1f3247", "#334e5e"],
+      glow: ["rgba(56, 189, 248, 0.18)", "rgba(251, 146, 60, 0.08)"],
+      ventCount: 3,
+      poolColor: "#38bdf8",
+    },
+    2: {
+      name: "THERMAL RIDGE",
+      startPsi: 45,
+      buildup: 0.042,
+      tolerance: 0.25,
+      totalObjectives: 3,
+      targetA: 9.0,
+      sky: ["#1f121b", "#3b1f2b", "#593038"],
+      glow: ["rgba(251, 146, 60, 0.25)", "rgba(239, 68, 68, 0.12)"],
+      ventCount: 5,
+      poolColor: "#fb923c",
+    },
+    3: {
+      name: "VOLCANIC PRESSURE ZONE",
+      startPsi: 50,
+      buildup: 0.052,
+      tolerance: 0.25,
+      totalObjectives: 4,
+      targetA: 7.5,
+      sky: ["#1a0d0d", "#3d1515", "#61211b"],
+      glow: ["rgba(239, 68, 68, 0.30)", "rgba(245, 158, 11, 0.14)"],
+      ventCount: 5,
+      poolColor: "#ef4444",
+    },
+    4: {
+      name: "INDUSTRIAL STEAM NETWORK",
+      startPsi: 55,
+      buildup: 0.06,
+      tolerance: 0.2,
+      totalObjectives: 4,
+      targetA: 9.6,
+      sky: ["#0f172a", "#1e293b", "#334155"],
+      glow: ["rgba(34, 211, 238, 0.24)", "rgba(245, 158, 11, 0.12)"],
+      ventCount: 5,
+      poolColor: "#22d3ee",
+    },
+    5: {
+      name: "ULTIMATE GEYSER CHALLENGE",
+      startPsi: 60,
+      buildup: 0.07,
+      tolerance: 0.15,
+      totalObjectives: 5,
+      targetA: 10.2,
+      sky: ["#09090b", "#2e1065", "#4c1d95"],
+      glow: ["rgba(244, 63, 94, 0.30)", "rgba(168, 85, 247, 0.18)"],
+      ventCount: 5,
+      poolColor: "#f43f5e",
+    },
+  };
+
   function loadLevel(lvl) {
+    const cfg = LEVELS[lvl];
+    if (!cfg || lvl > uiState.unlockedLevel) return;
+
     uiState.level = lvl;
+    uiState.levelName = cfg.name;
+    uiState.showLevelSelect = false;
     uiState.levelComplete = false;
+    uiState.eruptionCycleActive = false;
     uiState.energy = 100;
+    uiState.pressurePsi = cfg.startPsi;
     uiState.objective.completedCount = 0;
+    uiState.objective.totalObjectives = cfg.totalObjectives;
+    uiState.objective.tolerance = cfg.tolerance;
+    uiState.objective.targetA = cfg.targetA;
+    uiState.objective.targetB = +(uiState.potentiometer.voltageIn - cfg.targetA).toFixed(1);
+    if (lvl > 1) uiState.tutorial.step = 4;
+
     updatePotentiometer(0.5, true);
     probe.x = 110;
     probe.y = GROUND_Y - 26;
 
-    if (lvl === 2) {
-      uiState.levelName = "THERMAL RIDGE";
-      uiState.pressurePsi = 45;
-      uiState.objective.tolerance = 0.25; // Tighter precision for Level 2
-      uiState.objective.targetA = 9.0;
-      uiState.objective.targetB = 3.0;
-      uiState.tutorial.step = 4; // Skip Level 1 tutorial
-      geysers.length = 0;
+    geysers.length = 0;
+    if (cfg.ventCount === 3) {
       geysers.push(
-        { x: 135, y: GROUND_Y + 4, width: 58, height: 32, poolColor: "#fb923c", active: true, eruption: 0 },
-        { x: 310, y: GROUND_Y + 3, width: 68, height: 38, poolColor: "#f97316", active: true, eruption: 0 },
-        { x: 480, y: GROUND_Y + 2, width: 82, height: 42, poolColor: "#fb923c", active: true, eruption: 0 },
-        { x: 650, y: GROUND_Y + 4, width: 66, height: 36, poolColor: "#f97316", active: true, eruption: 0 },
-        { x: 825, y: GROUND_Y + 6, width: 64, height: 34, poolColor: "#fb923c", active: true, eruption: 0 }
+        { x: 185, y: GROUND_Y + 4, width: 64, height: 34, poolColor: cfg.poolColor, active: true, eruption: 0 },
+        { x: 480, y: GROUND_Y + 2, width: 82, height: 42, poolColor: cfg.poolColor, active: true, eruption: 0 },
+        { x: 785, y: GROUND_Y + 6, width: 68, height: 36, poolColor: cfg.poolColor, active: true, eruption: 0 }
       );
     } else {
-      uiState.levelName = "CALM BASIN";
-      uiState.pressurePsi = 32;
-      uiState.objective.tolerance = 0.4;
-      uiState.objective.targetA = 8.4;
-      uiState.objective.targetB = 3.6;
-      geysers.length = 0;
       geysers.push(
-        { x: 185, y: GROUND_Y + 4, width: 64, height: 34, poolColor: "#38bdf8", active: true, eruption: 0 },
-        { x: 480, y: GROUND_Y + 2, width: 82, height: 42, poolColor: "#22d3ee", active: true, eruption: 0 },
-        { x: 785, y: GROUND_Y + 6, width: 68, height: 36, poolColor: "#38bdf8", active: true, eruption: 0 }
+        { x: 135, y: GROUND_Y + 4, width: 58, height: 32, poolColor: cfg.poolColor, active: true, eruption: 0 },
+        { x: 310, y: GROUND_Y + 3, width: 68, height: 38, poolColor: cfg.poolColor, active: true, eruption: 0 },
+        { x: 480, y: GROUND_Y + 2, width: 82, height: 42, poolColor: cfg.poolColor, active: true, eruption: 0 },
+        { x: 650, y: GROUND_Y + 4, width: 66, height: 36, poolColor: cfg.poolColor, active: true, eruption: 0 },
+        { x: 825, y: GROUND_Y + 6, width: 64, height: 34, poolColor: cfg.poolColor, active: true, eruption: 0 }
       );
     }
   }
 
   function drawSkyAndAtmosphere() {
-    const isL2 = uiState.level === 2;
+    const cfg = LEVELS[uiState.level] || LEVELS[1];
     const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
-    sky.addColorStop(0, isL2 ? "#1f121b" : "#121c2b");
-    sky.addColorStop(0.55, isL2 ? "#3b1f2b" : "#1f3247");
-    sky.addColorStop(1, isL2 ? "#593038" : "#334e5e");
+    sky.addColorStop(0, cfg.sky[0]);
+    sky.addColorStop(0.55, cfg.sky[1]);
+    sky.addColorStop(1, cfg.sky[2]);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, WIDTH, GROUND_Y + 10);
 
     const glow = ctx.createRadialGradient(WIDTH / 2, GROUND_Y, 40, WIDTH / 2, GROUND_Y, 460);
-    glow.addColorStop(0, isL2 ? "rgba(251, 146, 60, 0.25)" : "rgba(56, 189, 248, 0.18)");
-    glow.addColorStop(0.5, isL2 ? "rgba(239, 68, 68, 0.12)" : "rgba(251, 146, 60, 0.08)");
+    glow.addColorStop(0, cfg.glow[0]);
+    glow.addColorStop(0.5, cfg.glow[1]);
     glow.addColorStop(1, "rgba(18, 28, 43, 0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, WIDTH, GROUND_Y + 10);
@@ -1123,9 +1191,9 @@
     updateResources();
     uiState.cycleTime += 0.015;
 
-    // Dynamic geothermal wave + buildup vs active motor venting relief
+    // Geothermal wave + level buildup vs active motor venting relief
     const wave = Math.sin(uiState.cycleTime) * 0.025;
-    const baseBuildup = uiState.level === 2 ? 0.042 : 0.025;
+    const baseBuildup = (LEVELS[uiState.level] || LEVELS[1]).buildup;
     const relief =
       (uiState.motorA.active ? uiState.motorA.load * 0.035 : 0) +
       (uiState.motorB.active ? uiState.motorB.load * 0.035 : 0);
@@ -1198,7 +1266,10 @@
 
         if (obj.completedCount >= obj.totalObjectives) {
           uiState.levelComplete = true;
-          uiState.statusText = "LEVEL 1 COMPLETE • PRESS R TO REPLAY";
+          if (uiState.level < 5) {
+            uiState.unlockedLevel = Math.max(uiState.unlockedLevel, uiState.level + 1);
+          }
+          uiState.statusText = `LEVEL ${uiState.level} COMPLETE • PRESS M FOR LEVELS`;
         } else {
           // Generate next beginner-friendly target pair (between 2.5V and 9.5V)
           const nextA = +(2.5 + Math.random() * 7.0).toFixed(1);
@@ -1239,10 +1310,67 @@
 
     ctx.fillStyle = "#7dd3fc";
     ctx.font = "700 13px monospace";
-    const prompt = uiState.level === 1
-      ? "Press [N] for Level 2  •  [R] to Replay"
-      : "Press [R] to Replay  •  [1] for Level 1";
+    const prompt = uiState.level < 5
+      ? `Press [N] for Level ${uiState.level + 1}  •  [M] Levels  •  [R] Replay`
+      : "ALL 5 LEVELS COMPLETE!  •  [M] Levels  •  [R] Replay";
     ctx.fillText(prompt, WIDTH / 2, 248);
+    ctx.restore();
+  }
+
+  function drawLevelSelectOverlay() {
+    if (!uiState.showLevelSelect) return;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 16, 24, 0.86)";
+    ctx.fillRect(0, 0, WIDTH, CONSOLE_Y);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#e0f2fe";
+    ctx.font = "800 24px system-ui, sans-serif";
+    ctx.fillText("SELECT GEOTHERMAL BASIN (1–5)", WIDTH / 2, 48);
+
+    const cardW = 166;
+    const cardH = 220;
+    const gap = 14;
+    const startX = (WIDTH - (cardW * 5 + gap * 4)) / 2;
+    const cardY = 92;
+
+    for (let i = 1; i <= 5; i++) {
+      const cfg = LEVELS[i];
+      const unlocked = i <= uiState.unlockedLevel;
+      const isCurrent = i === uiState.level;
+      const cx = startX + (i - 1) * (cardW + gap);
+
+      ctx.fillStyle = unlocked ? "#16212e" : "#0f172a";
+      ctx.beginPath();
+      ctx.roundRect(cx, cardY, cardW, cardH, 10);
+      ctx.fill();
+
+      ctx.strokeStyle = isCurrent ? "#38bdf8" : unlocked ? "#334155" : "#1e293b";
+      ctx.lineWidth = isCurrent ? 2 : 1;
+      ctx.stroke();
+
+      ctx.fillStyle = unlocked ? cfg.poolColor : "#475569";
+      ctx.font = "800 22px system-ui, sans-serif";
+      ctx.fillText(`LVL ${i}`, cx + cardW / 2, cardY + 34);
+
+      ctx.fillStyle = unlocked ? "#e2e8f0" : "#64748b";
+      ctx.font = "700 11px system-ui, sans-serif";
+      ctx.fillText(cfg.name, cx + cardW / 2, cardY + 72);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "500 10px monospace";
+      ctx.fillText(`OBJ: ${cfg.totalObjectives}  •  ±${cfg.tolerance}V`, cx + cardW / 2, cardY + 115);
+
+      ctx.fillStyle = unlocked ? "#4ade80" : "#ef4444";
+      ctx.font = "700 12px monospace";
+      ctx.fillText(unlocked ? `PRESS [${i}]` : "LOCKED", cx + cardW / 2, cardY + 175);
+    }
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.fillText("Press [1–5] to start an unlocked level or [M] to close", WIDTH / 2, 348);
     ctx.restore();
   }
 
@@ -1341,6 +1469,7 @@
     drawResourceHUD();
     drawObjectiveHUD();
     drawLevelCompleteOverlay();
+    drawLevelSelectOverlay();
     drawControlStation();
 
     requestAnimationFrame(render);
