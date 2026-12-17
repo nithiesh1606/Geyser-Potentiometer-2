@@ -37,6 +37,7 @@
     pressureState: "SAFE",
     level: 1,
     levelName: "CALM BASIN",
+    levelComplete: false,
     energy: 100,
     maxEnergy: 100,
     energyDrainRate: 0,
@@ -48,6 +49,7 @@
       tolerance: 0.4,
       completed: false,
       completedCount: 0,
+      totalObjectives: 3,
       completeTimer: 0,
     },
     statusText: "SYSTEM READY • MOTORS A & B ACTIVE",
@@ -186,6 +188,14 @@
       keysPressed.probeLeft = true;
     } else if (e.key === "l" || e.key === "L") {
       keysPressed.probeRight = true;
+    } else if ((e.key === "r" || e.key === "R") && uiState.levelComplete) {
+      uiState.levelComplete = false;
+      uiState.pressurePsi = 32;
+      uiState.energy = 100;
+      uiState.objective.completedCount = 0;
+      uiState.objective.targetA = 8.4;
+      uiState.objective.targetB = 3.6;
+      updatePotentiometer(0.5, true);
     }
   });
 
@@ -659,7 +669,7 @@
     ctx.fillStyle = "#7dd3fc";
     ctx.font = "700 10px monospace";
     ctx.textAlign = "right";
-    ctx.fillText(`DONE: ${obj.completedCount}`, hudX + hudW - 10, hudY + 8);
+    ctx.fillText(`DONE: ${obj.completedCount}/${obj.totalObjectives}`, hudX + hudW - 10, hudY + 8);
 
     // Target A
     ctx.fillStyle = metA ? "#4ade80" : "#38bdf8";
@@ -1061,26 +1071,66 @@
   }
 
   function checkObjective() {
+    if (uiState.levelComplete) return;
+
     const obj = uiState.objective;
+    const bothActive = uiState.motorA.active && uiState.motorB.active;
     const metA = Math.abs(uiState.motorA.voltage - obj.targetA) <= obj.tolerance;
     const metB = Math.abs(uiState.motorB.voltage - obj.targetB) <= obj.tolerance;
 
-    if (metA && metB) {
+    if (bothActive && metA && metB) {
       obj.completed = true;
       obj.completeTimer += 1;
-      if (obj.completeTimer >= 90) {
+      if (obj.completeTimer >= 60) {
         obj.completedCount += 1;
         obj.completed = false;
         obj.completeTimer = 0;
-        // Generate next target pair (between 2.0V and 10.0V)
-        const nextA = +(2.0 + Math.random() * 8.0).toFixed(1);
-        obj.targetA = nextA;
-        obj.targetB = +(uiState.potentiometer.voltageIn - nextA).toFixed(1);
+
+        if (obj.completedCount >= obj.totalObjectives) {
+          uiState.levelComplete = true;
+          uiState.statusText = "LEVEL 1 COMPLETE • PRESS R TO REPLAY";
+        } else {
+          // Generate next beginner-friendly target pair (between 2.5V and 9.5V)
+          const nextA = +(2.5 + Math.random() * 7.0).toFixed(1);
+          obj.targetA = nextA;
+          obj.targetB = +(uiState.potentiometer.voltageIn - nextA).toFixed(1);
+        }
       }
     } else {
       obj.completed = false;
       obj.completeTimer = 0;
     }
+  }
+
+  function drawLevelCompleteOverlay() {
+    if (!uiState.levelComplete) return;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 16, 24, 0.78)";
+    ctx.fillRect(0, 0, WIDTH, CONSOLE_Y);
+
+    ctx.fillStyle = "#16212e";
+    ctx.beginPath();
+    ctx.roundRect(WIDTH / 2 - 210, 130, 420, 150, 12);
+    ctx.fill();
+    ctx.strokeStyle = "#4ade80";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#4ade80";
+    ctx.font = "800 28px system-ui, sans-serif";
+    ctx.fillText("LEVEL 1 COMPLETE!", WIDTH / 2, 175);
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "500 15px system-ui, sans-serif";
+    ctx.fillText("All 3 geothermal voltage objectives achieved.", WIDTH / 2, 212);
+
+    ctx.fillStyle = "#7dd3fc";
+    ctx.font = "700 13px monospace";
+    ctx.fillText("Press [R] to Play Again", WIDTH / 2, 248);
+    ctx.restore();
   }
 
   function render() {
@@ -1126,6 +1176,7 @@
     drawTitle();
     drawResourceHUD();
     drawObjectiveHUD();
+    drawLevelCompleteOverlay();
     drawControlStation();
 
     requestAnimationFrame(render);
