@@ -49,7 +49,9 @@
     level: 1,
     levelName: "CALM BASIN",
     unlockedLevel: 1,
+    showMainMenu: true,
     showLevelSelect: false,
+    isPaused: false,
     levelComplete: false,
     energy: 100,
     maxEnergy: 100,
@@ -207,7 +209,12 @@
       keysPressed.probeLeft = true;
     } else if (e.key === "l" || e.key === "L") {
       keysPressed.probeRight = true;
+    } else if (uiState.showMainMenu && (e.key === "Enter" || e.key === " ")) {
+      uiState.showMainMenu = false;
+    } else if ((e.key === "p" || e.key === "P" || e.key === "Escape") && !uiState.showMainMenu && !uiState.showLevelSelect && !uiState.levelComplete) {
+      uiState.isPaused = !uiState.isPaused;
     } else if (e.key === "m" || e.key === "M") {
+      uiState.showMainMenu = false;
       uiState.showLevelSelect = !uiState.showLevelSelect;
     } else if ((e.key === "r" || e.key === "R") && uiState.levelComplete) {
       loadLevel(uiState.level);
@@ -1513,12 +1520,60 @@
     ctx.restore();
   }
 
+  function drawMainMenuOverlay() {
+    if (!uiState.showMainMenu) return;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 16, 24, 0.88)";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#7dd3fc";
+    ctx.font = "800 40px system-ui, sans-serif";
+    ctx.fillText("G1310: GEYSER POTENTIOMETER", WIDTH / 2, HEIGHT / 2 - 70);
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "500 16px system-ui, sans-serif";
+    ctx.fillText("Balance voltage, manage geothermal pressure, and stabilize all 5 basins.", WIDTH / 2, HEIGHT / 2 - 20);
+
+    ctx.fillStyle = "#4ade80";
+    ctx.font = "700 16px monospace";
+    ctx.fillText("Press [ENTER] or [SPACE] to Start", WIDTH / 2, HEIGHT / 2 + 40);
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "600 13px monospace";
+    ctx.fillText("Press [M] for Level Select  •  [P] Pause  •  [Tab] Switch Node", WIDTH / 2, HEIGHT / 2 + 80);
+    ctx.restore();
+  }
+
+  function drawPauseOverlay() {
+    if (!uiState.isPaused) return;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 16, 24, 0.72)";
+    ctx.fillRect(0, 0, WIDTH, CONSOLE_Y);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#facc15";
+    ctx.font = "800 32px system-ui, sans-serif";
+    ctx.fillText("PAUSED", WIDTH / 2, 175);
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "600 14px monospace";
+    ctx.fillText("Press [P] or [ESC] to Resume", WIDTH / 2, 215);
+    ctx.restore();
+  }
+
   function render() {
-    updatePressure();
-    updateVents();
-    checkObjective();
-    updateProbe();
-    updateTutorial();
+    if (!uiState.showMainMenu && !uiState.showLevelSelect && !uiState.isPaused) {
+      updatePressure();
+      updateVents();
+      checkObjective();
+      updateProbe();
+      updateTutorial();
+    }
 
     const pot = uiState.potentiometer;
     const keySpeed = 0.015;
@@ -1561,7 +1616,9 @@
     drawObjectiveHUD();
     drawLevelCompleteOverlay();
     drawLevelSelectOverlay();
+    drawPauseOverlay();
     drawControlStation();
+    drawMainMenuOverlay();
 
     requestAnimationFrame(render);
   }
