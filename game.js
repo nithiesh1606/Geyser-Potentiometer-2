@@ -462,7 +462,15 @@
     uiState.objective.tolerance = cfg.tolerance;
     uiState.objective.targetA = cfg.targetA;
     uiState.objective.targetB = +(uiState.potentiometer.voltageIn - cfg.targetA).toFixed(1);
+    uiState.objective.timeLeft = lvl >= 3 ? 25 : 0;
     if (lvl > 1) uiState.tutorial.step = 4;
+
+    // 3 potentiometer stations for Level 3+, 2 for Levels 1-2
+    uiState.activeNodeIndex = 0;
+    uiState.nodes =
+      lvl >= 3
+        ? [createNode(1, 0.5), createNode(2, 0.35), createNode(3, 0.65)]
+        : [createNode(1, 0.5), createNode(2, 0.35)];
 
     updatePotentiometer(0.5, true);
     probe.x = 110;
@@ -802,7 +810,8 @@
     ctx.fillStyle = "#7dd3fc";
     ctx.font = "700 10px monospace";
     ctx.textAlign = "right";
-    ctx.fillText(`DONE: ${obj.completedCount}/${obj.totalObjectives}`, hudX + hudW - 10, hudY + 8);
+    const timeTag = uiState.level >= 3 ? ` • ${Math.ceil(obj.timeLeft || 0)}s` : "";
+    ctx.fillText(`DONE: ${obj.completedCount}/${obj.totalObjectives}${timeTag}`, hudX + hudW - 10, hudY + 8);
 
     // Target A
     ctx.fillStyle = metA ? "#4ade80" : "#38bdf8";
@@ -1191,8 +1200,9 @@
     updateResources();
     uiState.cycleTime += 0.015;
 
-    // Geothermal wave + level buildup vs active motor venting relief
+    // Geothermal wave + level buildup + random fluctuations (Level 3+) vs motor venting relief
     const wave = Math.sin(uiState.cycleTime) * 0.025;
+    const fluctuation = uiState.level >= 3 ? (Math.random() - 0.48) * 0.06 : 0;
     const baseBuildup = (LEVELS[uiState.level] || LEVELS[1]).buildup;
     const relief =
       (uiState.motorA.active ? uiState.motorA.load * 0.035 : 0) +
@@ -1207,7 +1217,7 @@
     const eruptionVent = uiState.eruptionCycleActive ? -0.11 : 0;
     uiState.pressurePsi = Math.max(
       0,
-      Math.min(100, uiState.pressurePsi + baseBuildup + wave - relief + eruptionVent)
+      Math.min(100, uiState.pressurePsi + baseBuildup + wave + fluctuation - relief + eruptionVent)
     );
 
     const psi = uiState.pressurePsi;
@@ -1256,6 +1266,14 @@
     const metA = Math.abs(uiState.motorA.voltage - obj.targetA) <= obj.tolerance;
     const metB = Math.abs(uiState.motorB.voltage - obj.targetB) <= obj.tolerance;
 
+    if (uiState.level >= 3 && obj.timeLeft > 0) {
+      obj.timeLeft = Math.max(0, obj.timeLeft - 1 / 60);
+      if (obj.timeLeft === 0) {
+        uiState.pressurePsi = Math.min(100, uiState.pressurePsi + 6);
+        obj.timeLeft = 25;
+      }
+    }
+
     if (safePressure && bothActive && metA && metB) {
       obj.completed = true;
       obj.completeTimer += 1;
@@ -1275,6 +1293,7 @@
           const nextA = +(2.5 + Math.random() * 7.0).toFixed(1);
           obj.targetA = nextA;
           obj.targetB = +(uiState.potentiometer.voltageIn - nextA).toFixed(1);
+          if (uiState.level >= 3) obj.timeLeft = 25;
         }
       }
     } else {
