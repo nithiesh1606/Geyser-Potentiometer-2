@@ -22,7 +22,8 @@
   // Interface & potentiometer state
   const uiState = {
     potentiometer: {
-      position: 0.5, // Clamped 0.0 (left) to 1.0 (right)
+      position: 0.5,       // Rendered position, clamped 0.0..1.0
+      targetPosition: 0.5, // Target position for smooth movement
       voltageIn: 12.0,
       voltageA: 6.0, // Left-side / Motor A tap
       voltageB: 6.0, // Right-side / Motor B tap
@@ -64,18 +65,21 @@
     }
   }
 
-  function updatePotentiometer(newPos) {
+  function updatePotentiometer(newPos, immediate = false) {
     if (!Number.isFinite(newPos)) return;
 
     const clamped = Math.max(0, Math.min(1, newPos));
     const pot = uiState.potentiometer;
-    if (Math.abs(clamped - pot.position) > 0.0001) {
+    if (Math.abs(clamped - pot.targetPosition) > 0.0001) {
       pot.moveFeedback = 1.0;
     }
-    pot.position = clamped;
+    pot.targetPosition = clamped;
+    if (immediate) {
+      pot.position = clamped;
+    }
 
     // Voltage division: Motor A from slider position, Motor B from remaining voltage
-    const rawA = Math.round(pot.voltageIn * (1 - clamped) * 10) / 10;
+    const rawA = Math.round(pot.voltageIn * (1 - pot.position) * 10) / 10;
     pot.voltageA = Math.max(0, Math.min(pot.voltageIn, rawA));
     pot.voltageB = Math.round((pot.voltageIn - pot.voltageA) * 10) / 10;
 
@@ -130,14 +134,18 @@
     }
   });
 
-  canvas.addEventListener("pointerup", (e) => {
+  function endDrag(e) {
     if (uiState.potentiometer.isDragging) {
       uiState.potentiometer.isDragging = false;
-      if (canvas.hasPointerCapture(e.pointerId)) {
+      if (e && e.pointerId !== undefined && canvas.hasPointerCapture(e.pointerId)) {
         canvas.releasePointerCapture(e.pointerId);
       }
     }
-  });
+  }
+
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+  window.addEventListener("blur", () => endDrag());
 
   window.addEventListener("keydown", (e) => {
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
@@ -652,8 +660,17 @@
   }
 
   function render() {
-    if (uiState.potentiometer.moveFeedback > 0) {
-      uiState.potentiometer.moveFeedback = Math.max(0, uiState.potentiometer.moveFeedback - 0.04);
+    const pot = uiState.potentiometer;
+    if (Math.abs(pot.targetPosition - pot.position) > 0.0005) {
+      pot.position += (pot.targetPosition - pot.position) * 0.28;
+      updatePotentiometer(pot.targetPosition);
+    } else if (pot.position !== pot.targetPosition) {
+      pot.position = pot.targetPosition;
+      updatePotentiometer(pot.targetPosition, true);
+    }
+
+    if (pot.moveFeedback > 0) {
+      pot.moveFeedback = Math.max(0, pot.moveFeedback - 0.04);
     }
 
     if (uiState.motorA.active) {
