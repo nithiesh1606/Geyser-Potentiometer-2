@@ -44,6 +44,8 @@
     },
     pressurePsi: 32,
     pressureState: "SAFE",
+    cycleTime: 0,
+    eruptionCycleActive: false,
     level: 1,
     levelName: "CALM BASIN",
     levelComplete: false,
@@ -313,12 +315,18 @@
     if (dx !== 0) {
       const prevX = probe.x;
       probe.x = Math.max(8, Math.min(WIDTH - probe.w - 8, probe.x + dx));
-      for (const obs of obstacles) {
+      const allColliders = [
+        ...obstacles,
+        ...geysers
+          .filter((g) => g.active && g.eruption > 0.25)
+          .map((g) => ({ x: g.x - 18, y: g.y - g.height - 70, w: 36, h: 70 })),
+      ];
+      for (const obs of allColliders) {
         if (rectsOverlap(probe, obs)) {
           probe.x = prevX;
           probe.blocked = true;
           probe.hitFlash = 1.0;
-          obs.hitTimer = 1.0;
+          if (obs.hitTimer !== undefined) obs.hitTimer = 1.0;
           break;
         }
       }
@@ -1111,19 +1119,31 @@
 
   function updatePressure() {
     updateResources();
+    uiState.cycleTime += 0.015;
 
-    // Geothermal buildup (higher in Level 2) vs active motor venting relief
-    const buildup = uiState.level === 2 ? 0.042 : 0.025;
+    // Dynamic geothermal wave + buildup vs active motor venting relief
+    const wave = Math.sin(uiState.cycleTime) * 0.025;
+    const baseBuildup = uiState.level === 2 ? 0.042 : 0.025;
     const relief =
       (uiState.motorA.active ? uiState.motorA.load * 0.035 : 0) +
       (uiState.motorB.active ? uiState.motorB.load * 0.035 : 0);
 
-    uiState.pressurePsi = Math.max(0, Math.min(100, uiState.pressurePsi + buildup - relief));
+    if (uiState.pressurePsi >= PRESSURE_CRITICAL_PSI) {
+      uiState.eruptionCycleActive = true;
+    } else if (uiState.eruptionCycleActive && uiState.pressurePsi <= 52) {
+      uiState.eruptionCycleActive = false;
+    }
+
+    const eruptionVent = uiState.eruptionCycleActive ? -0.11 : 0;
+    uiState.pressurePsi = Math.max(
+      0,
+      Math.min(100, uiState.pressurePsi + baseBuildup + wave - relief + eruptionVent)
+    );
 
     const psi = uiState.pressurePsi;
-    if (psi >= PRESSURE_CRITICAL_PSI) {
+    if (uiState.eruptionCycleActive || psi >= PRESSURE_CRITICAL_PSI) {
       uiState.pressureState = "CRITICAL";
-      uiState.statusText = "CRITICAL: REDLINE PRESSURE REACHED!";
+      uiState.statusText = "ERUPTION CYCLE ACTIVE • ROUTES BLOCKED!";
     } else if (psi >= PRESSURE_WARNING_PSI) {
       uiState.pressureState = "WARNING";
       uiState.statusText = "WARNING: PRESSURE APPROACHING REDLINE";
@@ -1143,13 +1163,15 @@
 
   function updateVents() {
     const isWarning = uiState.pressurePsi >= PRESSURE_WARNING_PSI;
-    const isCritical = uiState.pressurePsi >= PRESSURE_CRITICAL_PSI;
+    const isErupting = uiState.eruptionCycleActive || uiState.pressurePsi >= PRESSURE_CRITICAL_PSI;
 
-    geysers[0].active = uiState.motorA.active || isWarning;
+    geysers[0].active = uiState.motorA.active || isWarning || isErupting;
     geysers[1].active = true;
-    geysers[2].active = uiState.motorB.active || isWarning;
+    geysers[2].active = uiState.motorB.active || isWarning || isErupting;
+    if (geysers[3]) geysers[3].active = uiState.motorA.active || isWarning || isErupting;
+    if (geysers[4]) geysers[4].active = uiState.motorB.active || isWarning || isErupting;
 
-    const targetEruption = isCritical ? 0.75 + 0.25 * Math.sin(performance.now() * 0.01) : 0;
+    const targetEruption = isErupting ? 0.75 + 0.25 * Math.sin(performance.now() * 0.01) : 0;
     geysers.forEach((g) => {
       g.eruption += (targetEruption - g.eruption) * 0.08;
     });
