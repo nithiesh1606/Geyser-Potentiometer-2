@@ -33,8 +33,10 @@
       isHovered: false,
       moveFeedback: 0, // 0..1 visual pulse when slider moves
     },
-    pressurePsi: 42,
+    pressurePsi: 32,
     pressureState: "SAFE",
+    level: 1,
+    levelName: "CALM BASIN",
     energy: 100,
     maxEnergy: 100,
     energyDrainRate: 0,
@@ -555,7 +557,17 @@
 
     ctx.fillStyle = "#7dd3fc";
     ctx.font = "600 12px system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    ctx.fillText("G1310  •  GEOTHERMAL CONTROL STATION", WIDTH / 2, 71);
+    ctx.fillText(`LEVEL ${uiState.level}  •  ${uiState.levelName}`, WIDTH / 2, 71);
+
+    // Beginner-friendly tutorial hint
+    ctx.fillStyle = "rgba(13, 19, 26, 0.55)";
+    ctx.beginPath();
+    ctx.roundRect(WIDTH / 2 - 210, 94, 420, 22, 6);
+    ctx.fill();
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "500 11px system-ui, sans-serif";
+    ctx.fillText("Drag slider or press ← / → to match Target A & B voltages", WIDTH / 2, 105);
 
     ctx.restore();
   }
@@ -1005,8 +1017,8 @@
   function updatePressure() {
     updateResources();
 
-    // Geothermal buildup vs active motor venting relief
-    const buildup = 0.045;
+    // Calm Level 1 geothermal buildup vs active motor venting relief
+    const buildup = 0.025;
     const relief =
       (uiState.motorA.active ? uiState.motorA.load * 0.035 : 0) +
       (uiState.motorB.active ? uiState.motorB.load * 0.035 : 0);
