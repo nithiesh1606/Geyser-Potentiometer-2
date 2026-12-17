@@ -40,6 +40,14 @@
     energyDrainRate: 0,
     motorA: { active: true, voltage: 6.0, percent: 50, load: 0.5, angle: 0 },
     motorB: { active: true, voltage: 6.0, percent: 50, load: 0.5, angle: 0 },
+    objective: {
+      targetA: 8.4,
+      targetB: 3.6,
+      tolerance: 0.4,
+      completed: false,
+      completedCount: 0,
+      completeTimer: 0,
+    },
     statusText: "SYSTEM READY • MOTORS A & B ACTIVE",
   };
 
@@ -470,6 +478,54 @@
     ctx.restore();
   }
 
+  function drawObjectiveHUD() {
+    const obj = uiState.objective;
+    const hudW = 210;
+    const hudH = 56;
+    const hudX = WIDTH - hudW - 18;
+    const hudY = 18;
+
+    const metA = Math.abs(uiState.motorA.voltage - obj.targetA) <= obj.tolerance;
+    const metB = Math.abs(uiState.motorB.voltage - obj.targetB) <= obj.tolerance;
+
+    ctx.save();
+    ctx.fillStyle = obj.completed ? "rgba(20, 83, 45, 0.85)" : "rgba(13, 19, 26, 0.72)";
+    ctx.beginPath();
+    ctx.roundRect(hudX, hudY, hudW, hudH, 8);
+    ctx.fill();
+    ctx.strokeStyle = obj.completed ? "#4ade80" : "rgba(125, 211, 252, 0.25)";
+    ctx.lineWidth = obj.completed ? 1.5 : 1;
+    ctx.stroke();
+
+    ctx.fillStyle = obj.completed ? "#4ade80" : "#94a3b8";
+    ctx.font = "700 10px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillText(
+      obj.completed ? "OBJECTIVE COMPLETE!" : `OBJECTIVE #${obj.completedCount + 1}`,
+      hudX + 10,
+      hudY + 8
+    );
+
+    ctx.fillStyle = "#7dd3fc";
+    ctx.font = "700 10px monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(`DONE: ${obj.completedCount}`, hudX + hudW - 10, hudY + 8);
+
+    // Target A
+    ctx.fillStyle = metA ? "#4ade80" : "#38bdf8";
+    ctx.font = "700 12px monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(`A: ${obj.targetA.toFixed(1)}V ${metA ? "✓" : ""}`, hudX + 10, hudY + 28);
+
+    // Target B
+    ctx.fillStyle = metB ? "#4ade80" : "#34d399";
+    ctx.textAlign = "right";
+    ctx.fillText(`B: ${obj.targetB.toFixed(1)}V ${metB ? "✓" : ""}`, hudX + hudW - 10, hudY + 28);
+
+    ctx.restore();
+  }
+
   function drawPanelCard(x, y, w, h, title) {
     ctx.fillStyle = "#16212e";
     ctx.beginPath();
@@ -855,9 +911,33 @@
     });
   }
 
+  function checkObjective() {
+    const obj = uiState.objective;
+    const metA = Math.abs(uiState.motorA.voltage - obj.targetA) <= obj.tolerance;
+    const metB = Math.abs(uiState.motorB.voltage - obj.targetB) <= obj.tolerance;
+
+    if (metA && metB) {
+      obj.completed = true;
+      obj.completeTimer += 1;
+      if (obj.completeTimer >= 90) {
+        obj.completedCount += 1;
+        obj.completed = false;
+        obj.completeTimer = 0;
+        // Generate next target pair (between 2.0V and 10.0V)
+        const nextA = +(2.0 + Math.random() * 8.0).toFixed(1);
+        obj.targetA = nextA;
+        obj.targetB = +(uiState.potentiometer.voltageIn - nextA).toFixed(1);
+      }
+    } else {
+      obj.completed = false;
+      obj.completeTimer = 0;
+    }
+  }
+
   function render() {
     updatePressure();
     updateVents();
+    checkObjective();
 
     const pot = uiState.potentiometer;
     const keySpeed = 0.015;
@@ -894,6 +974,7 @@
     drawSteam();
     drawTitle();
     drawResourceHUD();
+    drawObjectiveHUD();
     drawControlStation();
 
     requestAnimationFrame(render);
