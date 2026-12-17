@@ -471,10 +471,18 @@
     uiState.objective.timeLeft = lvl >= 3 ? 25 : 0;
     if (lvl > 1) uiState.tutorial.step = 4;
 
-    // 3 potentiometer stations for Level 3+, 2 for Levels 1-2
+    // 5 potentiometer stations for Level 5, 3 for Levels 3-4, 2 for Levels 1-2
     uiState.activeNodeIndex = 0;
     uiState.nodes =
-      lvl >= 3
+      lvl === 5
+        ? [
+            createNode(1, 0.5),
+            createNode(2, 0.35),
+            createNode(3, 0.65),
+            createNode(4, 0.25),
+            createNode(5, 0.75),
+          ]
+        : lvl >= 3
         ? [createNode(1, 0.5), createNode(2, 0.35), createNode(3, 0.65)]
         : [createNode(1, 0.5), createNode(2, 0.35)];
 
@@ -1204,7 +1212,8 @@
 
   function updatePressure() {
     updateResources();
-    uiState.cycleTime += 0.015;
+    // Rapidly changing pressure cycles in Level 5
+    uiState.cycleTime += uiState.level === 5 ? 0.032 : 0.015;
 
     // Geothermal wave + level buildup + random fluctuations (Level 3+) vs motor venting relief
     const wave = Math.sin(uiState.cycleTime) * 0.025;
@@ -1325,13 +1334,23 @@
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = "#4ade80";
-    ctx.font = "800 28px system-ui, sans-serif";
-    ctx.fillText(`LEVEL ${uiState.level} COMPLETE!`, WIDTH / 2, 175);
+    ctx.fillStyle = uiState.level === 5 ? "#facc15" : "#4ade80";
+    ctx.font = "800 26px system-ui, sans-serif";
+    ctx.fillText(
+      uiState.level === 5 ? "ULTIMATE VICTORY!" : `LEVEL ${uiState.level} COMPLETE!`,
+      WIDTH / 2,
+      175
+    );
 
     ctx.fillStyle = "#cbd5e1";
-    ctx.font = "500 15px system-ui, sans-serif";
-    ctx.fillText("All 3 geothermal voltage objectives achieved.", WIDTH / 2, 212);
+    ctx.font = "500 14px system-ui, sans-serif";
+    ctx.fillText(
+      uiState.level === 5
+        ? "All 5 geothermal basins stabilized!"
+        : `All ${uiState.objective.totalObjectives} geothermal voltage objectives achieved.`,
+      WIDTH / 2,
+      212
+    );
 
     ctx.fillStyle = "#7dd3fc";
     ctx.font = "700 13px monospace";
