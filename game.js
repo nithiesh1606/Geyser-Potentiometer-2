@@ -13,7 +13,20 @@
 
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
-  const GROUND_Y = 420;
+  const GROUND_Y = 390;
+  const CONSOLE_Y = 396;
+  const CONSOLE_H = HEIGHT - CONSOLE_Y;
+
+  // Interface state (visual placeholders for Phase 3)
+  const uiState = {
+    potentiometer: 0.45, // 0.0 to 1.0
+    pressurePsi: 42,     // 0 to 100 PSI
+    voltageIn: 12.0,
+    voltageOut: 5.4,
+    motorA: { active: true, voltage: 5.4, load: 0.48 },
+    motorB: { active: true, voltage: 5.4, load: 0.44 },
+    statusText: "SYSTEM READY • BASIN STABLE",
+  };
 
   // Steam particle state for gentle ambient motion
   const steamParticles = Array.from({ length: 28 }, (_, i) => ({
@@ -26,9 +39,9 @@
   }));
 
   const geysers = [
-    { x: 185, y: GROUND_Y + 6, width: 64, height: 34, poolColor: "#38bdf8" },
+    { x: 185, y: GROUND_Y + 4, width: 64, height: 34, poolColor: "#38bdf8" },
     { x: 480, y: GROUND_Y + 2, width: 82, height: 42, poolColor: "#22d3ee" },
-    { x: 785, y: GROUND_Y + 8, width: 68, height: 36, poolColor: "#38bdf8" },
+    { x: 785, y: GROUND_Y + 6, width: 68, height: 36, poolColor: "#38bdf8" },
   ];
 
   function drawSkyAndAtmosphere() {
@@ -37,85 +50,69 @@
     sky.addColorStop(0.55, "#1f3247");
     sky.addColorStop(1, "#334e5e");
     ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    ctx.fillRect(0, 0, WIDTH, GROUND_Y + 10);
 
-    // Subtle geothermal horizon glow
     const glow = ctx.createRadialGradient(WIDTH / 2, GROUND_Y, 40, WIDTH / 2, GROUND_Y, 460);
     glow.addColorStop(0, "rgba(56, 189, 248, 0.18)");
     glow.addColorStop(0.5, "rgba(251, 146, 60, 0.08)");
     glow.addColorStop(1, "rgba(18, 28, 43, 0)");
     ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, WIDTH, GROUND_Y + 40);
+    ctx.fillRect(0, 0, WIDTH, GROUND_Y + 10);
   }
 
   function drawDistantRidges() {
-    // Far volcanic ridge
     ctx.fillStyle = "#192838";
     ctx.beginPath();
     ctx.moveTo(0, GROUND_Y);
-    ctx.lineTo(0, 295);
-    ctx.lineTo(130, 235);
-    ctx.lineTo(260, 275);
-    ctx.lineTo(410, 210);
-    ctx.lineTo(560, 265);
-    ctx.lineTo(710, 220);
-    ctx.lineTo(850, 260);
-    ctx.lineTo(WIDTH, 230);
+    ctx.lineTo(0, 275);
+    ctx.lineTo(130, 215);
+    ctx.lineTo(260, 255);
+    ctx.lineTo(410, 190);
+    ctx.lineTo(560, 245);
+    ctx.lineTo(710, 200);
+    ctx.lineTo(850, 240);
+    ctx.lineTo(WIDTH, 210);
     ctx.lineTo(WIDTH, GROUND_Y);
     ctx.closePath();
     ctx.fill();
 
-    // Midground basalt cliffs
     ctx.fillStyle = "#223446";
     ctx.beginPath();
     ctx.moveTo(0, GROUND_Y);
-    ctx.lineTo(0, 335);
-    ctx.lineTo(110, 310);
-    ctx.lineTo(210, 345);
-    ctx.lineTo(350, 295);
-    ctx.lineTo(490, 340);
-    ctx.lineTo(640, 305);
-    ctx.lineTo(770, 340);
-    ctx.lineTo(900, 300);
-    ctx.lineTo(WIDTH, 325);
+    ctx.lineTo(0, 315);
+    ctx.lineTo(110, 290);
+    ctx.lineTo(210, 325);
+    ctx.lineTo(350, 275);
+    ctx.lineTo(490, 320);
+    ctx.lineTo(640, 285);
+    ctx.lineTo(770, 320);
+    ctx.lineTo(900, 280);
+    ctx.lineTo(WIDTH, 305);
     ctx.lineTo(WIDTH, GROUND_Y);
     ctx.closePath();
     ctx.fill();
   }
 
   function drawGroundAndPlatforms() {
-    // Main basin floor
-    const groundGrad = ctx.createLinearGradient(0, GROUND_Y, 0, HEIGHT);
-    groundGrad.addColorStop(0, "#2b3945");
-    groundGrad.addColorStop(0.25, "#1f2933");
-    groundGrad.addColorStop(1, "#111820");
-    ctx.fillStyle = groundGrad;
-    ctx.fillRect(0, GROUND_Y, WIDTH, HEIGHT - GROUND_Y);
-
-    // Top mineral crust highlight
     ctx.fillStyle = "#4b6273";
     ctx.fillRect(0, GROUND_Y, WIDTH, 6);
 
-    // Elevated rock platforms
     const platforms = [
-      { x: 65, y: 345, w: 150, h: 22 },
-      { x: 300, y: 310, w: 140, h: 20 },
-      { x: 545, y: 325, w: 155, h: 20 },
-      { x: 750, y: 350, w: 145, h: 22 },
+      { x: 65, y: 325, w: 150, h: 20 },
+      { x: 300, y: 290, w: 140, h: 18 },
+      { x: 545, y: 305, w: 155, h: 18 },
+      { x: 750, y: 330, w: 145, h: 20 },
     ];
 
     platforms.forEach((p) => {
-      // Platform shadow
       ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
       ctx.fillRect(p.x + 4, p.y + 6, p.w, p.h);
 
-      // Platform body
       ctx.fillStyle = "#334352";
       ctx.beginPath();
       ctx.roundRect(p.x, p.y, p.w, p.h, 6);
       ctx.fill();
 
-      // Platform top rim
       ctx.fillStyle = "#647d91";
       ctx.beginPath();
       ctx.roundRect(p.x, p.y, p.w, 6, [6, 6, 0, 0]);
@@ -138,7 +135,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Rock highlight facet
     ctx.fillStyle = "#455a6b";
     ctx.beginPath();
     ctx.moveTo(-18, -22);
@@ -152,26 +148,24 @@
   }
 
   function drawRocks() {
-    drawRock(55, GROUND_Y + 2, 1.1);
-    drawRock(285, GROUND_Y + 4, 0.85);
-    drawRock(390, GROUND_Y + 3, 1.0);
-    drawRock(620, GROUND_Y + 4, 0.95);
+    drawRock(55, GROUND_Y + 2, 1.05);
+    drawRock(285, GROUND_Y + 2, 0.8);
+    drawRock(390, GROUND_Y + 2, 0.95);
+    drawRock(620, GROUND_Y + 2, 0.9);
     drawRock(705, GROUND_Y + 2, 0.75);
-    drawRock(905, GROUND_Y + 4, 1.15);
+    drawRock(905, GROUND_Y + 2, 1.1);
   }
 
   function drawGeysers() {
     geysers.forEach((g) => {
-      // Mineral pool glow
-      const poolGlow = ctx.createRadialGradient(g.x, g.y - g.height + 4, 4, g.x, g.y - g.height + 4, 48);
+      const poolGlow = ctx.createRadialGradient(g.x, g.y - g.height + 4, 4, g.x, g.y - g.height + 4, 46);
       poolGlow.addColorStop(0, "rgba(56, 189, 248, 0.45)");
       poolGlow.addColorStop(1, "rgba(56, 189, 248, 0)");
       ctx.fillStyle = poolGlow;
       ctx.beginPath();
-      ctx.arc(g.x, g.y - g.height + 4, 48, 0, Math.PI * 2);
+      ctx.arc(g.x, g.y - g.height + 4, 46, 0, Math.PI * 2);
       ctx.fill();
 
-      // Geyser cone
       ctx.fillStyle = "#3a4b59";
       ctx.beginPath();
       ctx.moveTo(g.x - g.width / 2, g.y);
@@ -181,13 +175,11 @@
       ctx.closePath();
       ctx.fill();
 
-      // Mineral crust rim
       ctx.fillStyle = "#6c8496";
       ctx.beginPath();
       ctx.ellipse(g.x, g.y - g.height, g.width * 0.25, 6, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Hot water vent
       ctx.fillStyle = g.poolColor;
       ctx.beginPath();
       ctx.ellipse(g.x, g.y - g.height, g.width * 0.16, 3.5, 0, 0, Math.PI * 2);
@@ -225,27 +217,252 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    // Subtle title backdrop
     ctx.fillStyle = "rgba(13, 19, 26, 0.55)";
     ctx.beginPath();
-    ctx.roundRect(WIDTH / 2 - 270, 34, 540, 86, 12);
+    ctx.roundRect(WIDTH / 2 - 240, 20, 480, 68, 10);
     ctx.fill();
 
     ctx.strokeStyle = "rgba(125, 211, 252, 0.28)";
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Main title
     ctx.fillStyle = "#e0f2fe";
-    ctx.font = "800 36px system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    ctx.fillText("GEYSER POTENTIOMETER", WIDTH / 2, 66);
+    ctx.font = "800 28px system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.fillText("GEYSER POTENTIOMETER", WIDTH / 2, 45);
 
-    // Subtitle
     ctx.fillStyle = "#7dd3fc";
-    ctx.font = "600 14px system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-    ctx.fillText("G1310  •  GEOTHERMAL BASIN", WIDTH / 2, 98);
+    ctx.font = "600 12px system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.fillText("G1310  •  GEOTHERMAL CONTROL STATION", WIDTH / 2, 71);
 
     ctx.restore();
+  }
+
+  function drawPanelCard(x, y, w, h, title) {
+    ctx.fillStyle = "#16212e";
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 8);
+    ctx.fill();
+
+    ctx.strokeStyle = "#2d4359";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "700 11px system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillText(title, x + 12, y + 9);
+  }
+
+  function drawPotentiometerPanel(x, y, w, h) {
+    drawPanelCard(x, y, w, h, "POTENTIOMETER & VOLTAGE");
+
+    const dialX = x + 62;
+    const dialY = y + 76;
+    const dialR = 32;
+
+    // Dial track arc
+    const startAngle = Math.PI * 0.75;
+    const endAngle = Math.PI * 2.25;
+    const valueAngle = startAngle + (endAngle - startAngle) * uiState.potentiometer;
+
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#263747";
+    ctx.beginPath();
+    ctx.arc(dialX, dialY, dialR + 6, startAngle, endAngle);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.arc(dialX, dialY, dialR + 6, startAngle, valueAngle);
+    ctx.stroke();
+
+    // Knob body
+    ctx.fillStyle = "#243444";
+    ctx.beginPath();
+    ctx.arc(dialX, dialY, dialR - 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#4b647d";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Knob pointer
+    ctx.strokeStyle = "#f8fafc";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(dialX, dialY);
+    ctx.lineTo(
+      dialX + Math.cos(valueAngle) * (dialR - 8),
+      dialY + Math.sin(valueAngle) * (dialR - 8)
+    );
+    ctx.stroke();
+
+    // Percentage under dial
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "700 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${Math.round(uiState.potentiometer * 100)}%`, dialX, dialY + dialR + 18);
+
+    // Voltage digital displays
+    const vX = x + 125;
+    const vW = w - 139;
+
+    const boxes = [
+      { label: "INPUT VOLTAGE", value: `${uiState.voltageIn.toFixed(1)} V`, y: y + 32, color: "#7dd3fc" },
+      { label: "POT OUTPUT", value: `${uiState.voltageOut.toFixed(1)} V`, y: y + 78, color: "#34d399" },
+    ];
+
+    boxes.forEach((b) => {
+      ctx.fillStyle = "#0e151f";
+      ctx.beginPath();
+      ctx.roundRect(vX, b.y, vW, 38, 6);
+      ctx.fill();
+      ctx.strokeStyle = "#243547";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = "#64748b";
+      ctx.font = "700 9px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(b.label, vX + 8, b.y + 6);
+
+      ctx.fillStyle = b.color;
+      ctx.font = "700 16px monospace";
+      ctx.textAlign = "right";
+      ctx.fillText(b.value, vX + vW - 8, b.y + 17);
+    });
+  }
+
+  function drawPressureAndStatusPanel(x, y, w, h) {
+    drawPanelCard(x, y, w, h, "CENTRAL PRESSURE GAUGE");
+
+    const cx = x + w / 2;
+    const cy = y + 76;
+    const r = 42;
+    const startA = Math.PI * 0.85;
+    const endA = Math.PI * 2.15;
+
+    // Zone arcs: Green (safe), Amber (caution), Red (danger)
+    const zones = [
+      { from: 0, to: 0.6, color: "#22c55e" },
+      { from: 0.6, to: 0.82, color: "#f59e0b" },
+      { from: 0.82, to: 1.0, color: "#ef4444" },
+    ];
+
+    ctx.lineWidth = 7;
+    ctx.lineCap = "butt";
+    zones.forEach((z) => {
+      ctx.strokeStyle = z.color;
+      ctx.beginPath();
+      ctx.arc(
+        cx,
+        cy,
+        r,
+        startA + (endA - startA) * z.from,
+        startA + (endA - startA) * z.to
+      );
+      ctx.stroke();
+    });
+
+    // Needle
+    const ratio = Math.max(0, Math.min(1, uiState.pressurePsi / 100));
+    const needleA = startA + (endA - startA) * ratio;
+    ctx.strokeStyle = "#f8fafc";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(needleA) * (r - 6), cy + Math.sin(needleA) * (r - 6));
+    ctx.stroke();
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // PSI readout
+    ctx.fillStyle = "#e0f2fe";
+    ctx.font = "700 13px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`${uiState.pressurePsi} PSI`, cx, cy + 16);
+
+    // Game status display bar at bottom of center panel
+    ctx.fillStyle = "#0e151f";
+    ctx.beginPath();
+    ctx.roundRect(x + 12, y + h - 28, w - 24, 20, 4);
+    ctx.fill();
+
+    ctx.fillStyle = "#34d399";
+    ctx.font = "700 10px monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(uiState.statusText, cx, y + h - 18);
+  }
+
+  function drawMotorRow(x, y, w, label, motor) {
+    ctx.fillStyle = "#0e151f";
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, 40, 6);
+    ctx.fill();
+    ctx.strokeStyle = "#243547";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Status LED
+    ctx.fillStyle = motor.active ? "#22c55e" : "#64748b";
+    ctx.beginPath();
+    ctx.arc(x + 14, y + 20, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Label
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "700 12px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, x + 26, y + 14);
+
+    // Voltage readout
+    ctx.fillStyle = "#38bdf8";
+    ctx.font = "700 12px monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(`${motor.voltage.toFixed(1)} V`, x + w - 10, y + 14);
+
+    // Load bar
+    const barX = x + 26;
+    const barY = y + 26;
+    const barW = w - 36;
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(barX, barY, barW, 6);
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(barX, barY, barW * motor.load, 6);
+  }
+
+  function drawMotorsPanel(x, y, w, h) {
+    drawPanelCard(x, y, w, h, "MOTOR INDICATORS");
+    drawMotorRow(x + 12, y + 32, w - 24, "MOTOR A", uiState.motorA);
+    drawMotorRow(x + 12, y + 78, w - 24, "MOTOR B", uiState.motorB);
+  }
+
+  function drawControlStation() {
+    // Console background
+    const consoleGrad = ctx.createLinearGradient(0, CONSOLE_Y, 0, HEIGHT);
+    consoleGrad.addColorStop(0, "#1c2836");
+    consoleGrad.addColorStop(1, "#0f1720");
+    ctx.fillStyle = consoleGrad;
+    ctx.fillRect(0, CONSOLE_Y, WIDTH, CONSOLE_H);
+
+    // Top metallic trim
+    ctx.fillStyle = "#3b5268";
+    ctx.fillRect(0, CONSOLE_Y, WIDTH, 3);
+
+    const pad = 16;
+    const panelY = CONSOLE_Y + 12;
+    const panelH = CONSOLE_H - 22;
+    const panelW = (WIDTH - pad * 4) / 3;
+
+    drawPotentiometerPanel(pad, panelY, panelW, panelH);
+    drawPressureAndStatusPanel(pad * 2 + panelW, panelY, panelW, panelH);
+    drawMotorsPanel(pad * 3 + panelW * 2, panelY, panelW, panelH);
   }
 
   function render() {
@@ -256,6 +473,7 @@
     drawGeysers();
     drawSteam();
     drawTitle();
+    drawControlStation();
 
     requestAnimationFrame(render);
   }
