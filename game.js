@@ -17,16 +17,99 @@
   const CONSOLE_Y = 396;
   const CONSOLE_H = HEIGHT - CONSOLE_Y;
 
-  // Interface state (visual placeholders for Phase 3)
+  // Interface & potentiometer state (ready for future motor connections)
   const uiState = {
-    potentiometer: 0.45, // 0.0 to 1.0
-    pressurePsi: 42,     // 0 to 100 PSI
-    voltageIn: 12.0,
-    voltageOut: 5.4,
-    motorA: { active: true, voltage: 5.4, load: 0.48 },
-    motorB: { active: true, voltage: 5.4, load: 0.44 },
-    statusText: "SYSTEM READY • BASIN STABLE",
+    potentiometer: {
+      position: 0.5, // Clamped 0.0 (left) to 1.0 (right)
+      voltageIn: 12.0,
+      voltageA: 6.0, // Left-side / Motor A tap
+      voltageB: 6.0, // Right-side / Motor B tap
+      isDragging: false,
+      isHovered: false,
+      moveFeedback: 0, // 0..1 visual pulse when slider moves
+    },
+    pressurePsi: 42,
+    motorA: { active: true, voltage: 6.0, load: 0.5 },
+    motorB: { active: true, voltage: 6.0, load: 0.5 },
+    statusText: "SYSTEM READY • ADJUST POTENTIOMETER",
   };
+
+  // Track geometry for hit-testing (updated during drawPotentiometerPanel)
+  const potTrackBounds = { x: 0, y: 0, w: 0, h: 0 };
+
+  function updatePotentiometer(newPos) {
+    const clamped = Math.max(0, Math.min(1, newPos));
+    const pot = uiState.potentiometer;
+    if (Math.abs(clamped - pot.position) > 0.0001) {
+      pot.moveFeedback = 1.0;
+    }
+    pot.position = clamped;
+    // Voltage distribution across the two legs (ready for Motor A & B)
+    pot.voltageA = +(pot.voltageIn * (1 - clamped)).toFixed(1);
+    pot.voltageB = +(pot.voltageIn * clamped).toFixed(1);
+  }
+
+  function getCanvasCoords(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = WIDTH / rect.width;
+    const scaleY = HEIGHT / rect.height;
+    return {
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY,
+    };
+  }
+
+  function isNearTrack(x, y) {
+    return (
+      x >= potTrackBounds.x - 14 &&
+      x <= potTrackBounds.x + potTrackBounds.w + 14 &&
+      y >= potTrackBounds.y - 20 &&
+      y <= potTrackBounds.y + potTrackBounds.h + 20
+    );
+  }
+
+  function setPositionFromX(x) {
+    if (potTrackBounds.w <= 0) return;
+    const ratio = (x - potTrackBounds.x) / potTrackBounds.w;
+    updatePotentiometer(ratio);
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    const pos = getCanvasCoords(e.clientX, e.clientY);
+    if (isNearTrack(pos.x, pos.y)) {
+      uiState.potentiometer.isDragging = true;
+      canvas.setPointerCapture(e.pointerId);
+      setPositionFromX(pos.x);
+    }
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    const pos = getCanvasCoords(e.clientX, e.clientY);
+    uiState.potentiometer.isHovered = isNearTrack(pos.x, pos.y);
+    canvas.style.cursor =
+      uiState.potentiometer.isDragging || uiState.potentiometer.isHovered ? "ew-resize" : "default";
+
+    if (uiState.potentiometer.isDragging) {
+      setPositionFromX(pos.x);
+    }
+  });
+
+  canvas.addEventListener("pointerup", (e) => {
+    if (uiState.potentiometer.isDragging) {
+      uiState.potentiometer.isDragging = false;
+      if (canvas.hasPointerCapture(e.pointerId)) {
+        canvas.releasePointerCapture(e.pointerId);
+      }
+    }
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+      updatePotentiometer(uiState.potentiometer.position - 0.03);
+    } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+      updatePotentiometer(uiState.potentiometer.position + 0.03);
+    }
+  });
 
   // Steam particle state for gentle ambient motion
   const steamParticles = Array.from({ length: 28 }, (_, i) => ({
@@ -255,82 +338,116 @@
   }
 
   function drawPotentiometerPanel(x, y, w, h) {
-    drawPanelCard(x, y, w, h, "POTENTIOMETER & VOLTAGE");
+    drawPanelCard(x, y, w, h, "VENT-STEAM POTENTIOMETER");
 
-    const dialX = x + 62;
-    const dialY = y + 76;
-    const dialR = 32;
+    const pot = uiState.potentiometer;
+    const trackX = x + 18;
+    const trackW = w - 36;
+    const trackY = y + 48;
+    const trackH = 12;
 
-    // Dial track arc
-    const startAngle = Math.PI * 0.75;
-    const endAngle = Math.PI * 2.25;
-    const valueAngle = startAngle + (endAngle - startAngle) * uiState.potentiometer;
+    // Store bounds for pointer hit-testing
+    potTrackBounds.x = trackX;
+    potTrackBounds.y = trackY;
+    potTrackBounds.w = trackW;
+    potTrackBounds.h = trackH;
 
-    ctx.lineWidth = 6;
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "#263747";
+    // Terminal labels
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "700 9px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("TAP A", trackX, trackY - 14);
+    ctx.textAlign = "right";
+    ctx.fillText("TAP B", trackX + trackW, trackY - 14);
+
+    // Track base
+    ctx.fillStyle = "#0e151f";
     ctx.beginPath();
-    ctx.arc(dialX, dialY, dialR + 6, startAngle, endAngle);
-    ctx.stroke();
-
-    ctx.strokeStyle = "#38bdf8";
-    ctx.beginPath();
-    ctx.arc(dialX, dialY, dialR + 6, startAngle, valueAngle);
-    ctx.stroke();
-
-    // Knob body
-    ctx.fillStyle = "#243444";
-    ctx.beginPath();
-    ctx.arc(dialX, dialY, dialR - 2, 0, Math.PI * 2);
+    ctx.roundRect(trackX, trackY, trackW, trackH, 6);
     ctx.fill();
-    ctx.strokeStyle = "#4b647d";
+    ctx.strokeStyle = "#2b4054";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const wiperX = trackX + trackW * pot.position;
+
+    // Left (Tap A) & Right (Tap B) voltage distribution bars along the track
+    ctx.fillStyle = "rgba(56, 189, 248, 0.55)";
+    ctx.beginPath();
+    ctx.roundRect(trackX + 2, trackY + 2, Math.max(0, wiperX - trackX - 2), trackH - 4, 4);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(52, 211, 153, 0.55)";
+    ctx.beginPath();
+    ctx.roundRect(wiperX, trackY + 2, Math.max(0, trackX + trackW - wiperX - 2), trackH - 4, 4);
+    ctx.fill();
+
+    // Tick marks along track
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 10; i++) {
+      const tx = trackX + (trackW * i) / 10;
+      ctx.beginPath();
+      ctx.moveTo(tx, trackY + trackH + 3);
+      ctx.lineTo(tx, trackY + trackH + (i % 5 === 0 ? 8 : 5));
+      ctx.stroke();
+    }
+
+    // Visual feedback glow when dragging, hovered, or recently moved
+    const feedbackStrength = pot.isDragging ? 1 : Math.max(pot.moveFeedback, pot.isHovered ? 0.45 : 0);
+    if (feedbackStrength > 0.02) {
+      const glow = ctx.createRadialGradient(wiperX, trackY + trackH / 2, 2, wiperX, trackY + trackH / 2, 22);
+      glow.addColorStop(0, `rgba(125, 211, 252, ${(0.55 * feedbackStrength).toFixed(3)})`);
+      glow.addColorStop(1, "rgba(125, 211, 252, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(wiperX, trackY + trackH / 2, 22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Movable wiper contact
+    ctx.fillStyle = pot.isDragging ? "#e0f2fe" : "#cbd5e1";
+    ctx.beginPath();
+    ctx.roundRect(wiperX - 7, trackY - 5, 14, trackH + 10, 4);
+    ctx.fill();
+    ctx.strokeStyle = pot.isDragging ? "#38bdf8" : "#475569";
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Knob pointer
-    ctx.strokeStyle = "#f8fafc";
-    ctx.lineWidth = 3;
+    // Wiper center contact line
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(dialX, dialY);
-    ctx.lineTo(
-      dialX + Math.cos(valueAngle) * (dialR - 8),
-      dialY + Math.sin(valueAngle) * (dialR - 8)
-    );
+    ctx.moveTo(wiperX, trackY - 1);
+    ctx.lineTo(wiperX, trackY + trackH + 1);
     ctx.stroke();
 
-    // Percentage under dial
-    ctx.fillStyle = "#e2e8f0";
-    ctx.font = "700 12px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(`${Math.round(uiState.potentiometer * 100)}%`, dialX, dialY + dialR + 18);
-
-    // Voltage digital displays
-    const vX = x + 125;
-    const vW = w - 139;
-
+    // Voltage distribution readouts (ready for Motor A & Motor B)
+    const boxY = y + 78;
+    const boxW = (w - 36) / 2;
     const boxes = [
-      { label: "INPUT VOLTAGE", value: `${uiState.voltageIn.toFixed(1)} V`, y: y + 32, color: "#7dd3fc" },
-      { label: "POT OUTPUT", value: `${uiState.voltageOut.toFixed(1)} V`, y: y + 78, color: "#34d399" },
+      { label: "TAP A (MOTOR A)", value: `${pot.voltageA.toFixed(1)} V`, bx: x + 14, color: "#38bdf8" },
+      { label: "TAP B (MOTOR B)", value: `${pot.voltageB.toFixed(1)} V`, bx: x + 22 + boxW, color: "#34d399" },
     ];
 
     boxes.forEach((b) => {
       ctx.fillStyle = "#0e151f";
       ctx.beginPath();
-      ctx.roundRect(vX, b.y, vW, 38, 6);
+      ctx.roundRect(b.bx, boxY, boxW, 34, 6);
       ctx.fill();
       ctx.strokeStyle = "#243547";
       ctx.lineWidth = 1;
       ctx.stroke();
 
       ctx.fillStyle = "#64748b";
-      ctx.font = "700 9px system-ui, sans-serif";
+      ctx.font = "700 8px system-ui, sans-serif";
       ctx.textAlign = "left";
-      ctx.fillText(b.label, vX + 8, b.y + 6);
+      ctx.fillText(b.label, b.bx + 7, boxY + 6);
 
       ctx.fillStyle = b.color;
-      ctx.font = "700 16px monospace";
+      ctx.font = "700 13px monospace";
       ctx.textAlign = "right";
-      ctx.fillText(b.value, vX + vW - 8, b.y + 17);
+      ctx.fillText(b.value, b.bx + boxW - 7, boxY + 15);
     });
   }
 
@@ -466,6 +583,10 @@
   }
 
   function render() {
+    if (uiState.potentiometer.moveFeedback > 0) {
+      uiState.potentiometer.moveFeedback = Math.max(0, uiState.potentiometer.moveFeedback - 0.04);
+    }
+
     drawSkyAndAtmosphere();
     drawDistantRidges();
     drawGroundAndPlatforms();
