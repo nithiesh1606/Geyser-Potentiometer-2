@@ -217,6 +217,12 @@
       e.preventDefault();
       uiState.activeNodeIndex = (uiState.activeNodeIndex + 1) % uiState.nodes.length;
       syncMotorsFromPotentiometer();
+    } else if (e.key === "v" || e.key === "V") {
+      if (uiState.level >= 4 && uiState.energy >= 15 && !uiState.levelComplete) {
+        uiState.energy = Math.max(0, uiState.energy - 15);
+        uiState.pressurePsi = Math.max(0, uiState.pressurePsi - 14);
+        uiState.statusText = "RELEASE VALVE OPENED • -14 PSI";
+      }
     } else if (["1", "2", "3", "4", "5"].includes(e.key)) {
       loadLevel(Number(e.key));
     }
@@ -1442,6 +1448,52 @@
     ctx.restore();
   }
 
+  function drawIndustrialPipelines() {
+    if (uiState.level < 4) return;
+
+    ctx.save();
+    // Main horizontal steam pipeline
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(40, GROUND_Y - 82);
+    ctx.lineTo(WIDTH - 40, GROUND_Y - 82);
+    ctx.stroke();
+
+    // Inner pressure flow indicator
+    const flowColor = uiState.pressureState === "CRITICAL" ? "#ef4444" : "#22d3ee";
+    ctx.strokeStyle = flowColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(40, GROUND_Y - 82);
+    ctx.lineTo(WIDTH - 40, GROUND_Y - 82);
+    ctx.stroke();
+
+    // Pressure release valve badge
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath();
+    ctx.roundRect(WIDTH / 2 - 70, GROUND_Y - 96, 140, 26, 6);
+    ctx.fill();
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = "#e0f2fe";
+    ctx.font = "700 10px monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("[V] RELEASE VALVE", WIDTH / 2, GROUND_Y - 83);
+
+    // Moving steam hazard
+    const hazardX = WIDTH / 2 + Math.sin(performance.now() * 0.0018) * 320;
+    const hazardY = GROUND_Y - 48;
+    ctx.fillStyle = "rgba(226, 232, 240, 0.35)";
+    ctx.beginPath();
+    ctx.arc(hazardX, hazardY, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   function render() {
     updatePressure();
     updateVents();
@@ -1480,6 +1532,7 @@
     drawDistantRidges();
     drawGroundAndPlatforms();
     drawRocks();
+    drawIndustrialPipelines();
     drawGeysers();
     drawProbe();
     drawSteam();
