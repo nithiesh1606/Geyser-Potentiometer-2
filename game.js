@@ -34,6 +34,10 @@
       moveFeedback: 0, // 0..1 visual pulse when slider moves
     },
     pressurePsi: 42,
+    pressureState: "SAFE",
+    energy: 100,
+    maxEnergy: 100,
+    energyDrainRate: 0,
     motorA: { active: true, voltage: 6.0, percent: 50, load: 0.5, angle: 0 },
     motorB: { active: true, voltage: 6.0, percent: 50, load: 0.5, angle: 0 },
     statusText: "SYSTEM READY • MOTORS A & B ACTIVE",
@@ -411,6 +415,61 @@
     ctx.restore();
   }
 
+  function drawResourceHUD() {
+    const hudX = 18;
+    const hudY = 18;
+    const hudW = 210;
+    const hudH = 56;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(13, 19, 26, 0.72)";
+    ctx.beginPath();
+    ctx.roundRect(hudX, hudY, hudW, hudH, 8);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(125, 211, 252, 0.25)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const energyPct = Math.round((uiState.energy / uiState.maxEnergy) * 100);
+    const energyColor = energyPct > 50 ? "#34d399" : energyPct > 20 ? "#f59e0b" : "#ef4444";
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "700 10px system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillText("ELECTRICAL ENERGY", hudX + 10, hudY + 8);
+
+    ctx.fillStyle = energyColor;
+    ctx.font = "700 12px monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(`${energyPct}%`, hudX + hudW - 10, hudY + 7);
+
+    // Energy bar
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath();
+    ctx.roundRect(hudX + 10, hudY + 25, hudW - 20, 8, 4);
+    ctx.fill();
+
+    ctx.fillStyle = energyColor;
+    ctx.beginPath();
+    ctx.roundRect(hudX + 10, hudY + 25, (hudW - 20) * (uiState.energy / uiState.maxEnergy), 8, 4);
+    ctx.fill();
+
+    // Net draw / status
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "600 9px monospace";
+    ctx.textAlign = "left";
+    const netText = uiState.energyDrainRate >= 0
+      ? `NET: +${uiState.energyDrainRate.toFixed(2)}/s`
+      : `NET: ${uiState.energyDrainRate.toFixed(2)}/s`;
+    ctx.fillText(netText, hudX + 10, hudY + 39);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#7dd3fc";
+    ctx.fillText(`PSI: ${Math.round(uiState.pressurePsi)}/100`, hudX + hudW - 10, hudY + 39);
+    ctx.restore();
+  }
+
   function drawPanelCard(x, y, w, h, title) {
     ctx.fillStyle = "#16212e";
     ctx.beginPath();
@@ -730,9 +789,36 @@
   const PRESSURE_WARNING_PSI = 60;
   const PRESSURE_CRITICAL_PSI = 82;
 
+  function updateResources() {
+    const hasPower = uiState.energy > 0.5;
+    if (!hasPower) {
+      uiState.motorA.active = false;
+      uiState.motorB.active = false;
+    } else {
+      uiState.motorA.active = uiState.potentiometer.voltageA >= MOTOR_ACTIVE_THRESHOLD_V;
+      uiState.motorB.active = uiState.potentiometer.voltageB >= MOTOR_ACTIVE_THRESHOLD_V;
+    }
+
+    const motorDraw =
+      (uiState.motorA.active ? uiState.motorA.load * 0.04 : 0) +
+      (uiState.motorB.active ? uiState.motorB.load * 0.04 : 0);
+    const passiveRecharge = 0.025;
+    const netPerFrame = passiveRecharge - motorDraw;
+
+    uiState.energyDrainRate = netPerFrame * 60;
+    uiState.energy = Math.max(0, Math.min(uiState.maxEnergy, uiState.energy + netPerFrame));
+  }
+
   function updatePressure() {
-    // Continuous geothermal pressure buildup during gameplay
-    uiState.pressurePsi = Math.min(100, uiState.pressurePsi + 0.03);
+    updateResources();
+
+    // Geothermal buildup vs active motor venting relief
+    const buildup = 0.045;
+    const relief =
+      (uiState.motorA.active ? uiState.motorA.load * 0.035 : 0) +
+      (uiState.motorB.active ? uiState.motorB.load * 0.035 : 0);
+
+    uiState.pressurePsi = Math.max(0, Math.min(100, uiState.pressurePsi + buildup - relief));
 
     const psi = uiState.pressurePsi;
     if (psi >= PRESSURE_CRITICAL_PSI) {
@@ -807,6 +893,7 @@
     drawGeysers();
     drawSteam();
     drawTitle();
+    drawResourceHUD();
     drawControlStation();
 
     requestAnimationFrame(render);
