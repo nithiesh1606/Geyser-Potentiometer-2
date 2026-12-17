@@ -17,7 +17,9 @@
   const CONSOLE_Y = 396;
   const CONSOLE_H = HEIGHT - CONSOLE_Y;
 
-  // Interface & potentiometer state (ready for future motor connections)
+  const MOTOR_ACTIVE_THRESHOLD_V = 2.0;
+
+  // Interface & potentiometer state
   const uiState = {
     potentiometer: {
       position: 0.5, // Clamped 0.0 (left) to 1.0 (right)
@@ -29,13 +31,34 @@
       moveFeedback: 0, // 0..1 visual pulse when slider moves
     },
     pressurePsi: 42,
-    motorA: { active: true, voltage: 6.0, load: 0.5 },
-    motorB: { active: true, voltage: 6.0, load: 0.5 },
-    statusText: "SYSTEM READY • ADJUST POTENTIOMETER",
+    motorA: { active: true, voltage: 6.0, load: 0.5, angle: 0 },
+    motorB: { active: true, voltage: 6.0, load: 0.5, angle: 0 },
+    statusText: "SYSTEM READY • MOTORS A & B ACTIVE",
   };
 
   // Track geometry for hit-testing (updated during drawPotentiometerPanel)
   const potTrackBounds = { x: 0, y: 0, w: 0, h: 0 };
+
+  function syncMotorsFromPotentiometer() {
+    const pot = uiState.potentiometer;
+    uiState.motorA.voltage = pot.voltageA;
+    uiState.motorA.load = pot.voltageA / pot.voltageIn;
+    uiState.motorA.active = pot.voltageA >= MOTOR_ACTIVE_THRESHOLD_V;
+
+    uiState.motorB.voltage = pot.voltageB;
+    uiState.motorB.load = pot.voltageB / pot.voltageIn;
+    uiState.motorB.active = pot.voltageB >= MOTOR_ACTIVE_THRESHOLD_V;
+
+    if (uiState.motorA.active && uiState.motorB.active) {
+      uiState.statusText = "SYSTEM READY • MOTORS A & B ACTIVE";
+    } else if (uiState.motorA.active) {
+      uiState.statusText = "MOTOR A ACTIVE • MOTOR B INACTIVE";
+    } else if (uiState.motorB.active) {
+      uiState.statusText = "MOTOR B ACTIVE • MOTOR A INACTIVE";
+    } else {
+      uiState.statusText = "MOTORS IDLE • LOW VOLTAGE";
+    }
+  }
 
   function updatePotentiometer(newPos) {
     const clamped = Math.max(0, Math.min(1, newPos));
@@ -44,9 +67,10 @@
       pot.moveFeedback = 1.0;
     }
     pot.position = clamped;
-    // Voltage distribution across the two legs (ready for Motor A & B)
+    // Voltage distribution across the two legs connected to Motor A & B
     pot.voltageA = +(pot.voltageIn * (1 - clamped)).toFixed(1);
     pot.voltageB = +(pot.voltageIn * clamped).toFixed(1);
+    syncMotorsFromPotentiometer();
   }
 
   function getCanvasCoords(clientX, clientY) {
@@ -516,48 +540,71 @@
     ctx.fillText(uiState.statusText, cx, y + h - 18);
   }
 
-  function drawMotorRow(x, y, w, label, motor) {
+  function drawMotorRow(x, y, w, label, motor, accentColor) {
     ctx.fillStyle = "#0e151f";
     ctx.beginPath();
     ctx.roundRect(x, y, w, 40, 6);
     ctx.fill();
-    ctx.strokeStyle = "#243547";
+    ctx.strokeStyle = motor.active ? "#2d4a63" : "#1e293b";
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    // Status LED
-    ctx.fillStyle = motor.active ? "#22c55e" : "#64748b";
+    // Animated rotor icon
+    const rotorX = x + 18;
+    const rotorY = y + 20;
+    const rotorR = 10;
+    ctx.save();
+    ctx.translate(rotorX, rotorY);
+    ctx.rotate(motor.angle);
+    ctx.strokeStyle = motor.active ? accentColor : "#475569";
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(x + 14, y + 20, 5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(0, 0, rotorR, 0, Math.PI * 2);
+    ctx.moveTo(-rotorR + 2, 0);
+    ctx.lineTo(rotorR - 2, 0);
+    ctx.moveTo(0, -rotorR + 2);
+    ctx.lineTo(0, rotorR - 2);
+    ctx.stroke();
+    ctx.restore();
 
     // Label
-    ctx.fillStyle = "#e2e8f0";
+    ctx.fillStyle = motor.active ? "#e2e8f0" : "#64748b";
     ctx.font = "700 12px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(label, x + 26, y + 14);
+    ctx.fillText(label, x + 36, y + 13);
 
-    // Voltage readout
-    ctx.fillStyle = "#38bdf8";
+    // Active / Inactive status badge
+    ctx.fillStyle = motor.active ? "rgba(34, 197, 94, 0.16)" : "rgba(100, 116, 139, 0.16)";
+    ctx.beginPath();
+    ctx.roundRect(x + 98, y + 6, 58, 15, 4);
+    ctx.fill();
+
+    ctx.fillStyle = motor.active ? "#4ade80" : "#94a3b8";
+    ctx.font = "700 9px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(motor.active ? "ACTIVE" : "INACTIVE", x + 127, y + 13.5);
+
+    // Individual voltage readout
+    ctx.fillStyle = motor.active ? accentColor : "#64748b";
     ctx.font = "700 12px monospace";
     ctx.textAlign = "right";
-    ctx.fillText(`${motor.voltage.toFixed(1)} V`, x + w - 10, y + 14);
+    ctx.fillText(`${motor.voltage.toFixed(1)} V`, x + w - 10, y + 13);
 
     // Load bar
-    const barX = x + 26;
-    const barY = y + 26;
-    const barW = w - 36;
+    const barX = x + 36;
+    const barY = y + 27;
+    const barW = w - 46;
     ctx.fillStyle = "#1e293b";
     ctx.fillRect(barX, barY, barW, 6);
-    ctx.fillStyle = "#38bdf8";
+    ctx.fillStyle = motor.active ? accentColor : "#475569";
     ctx.fillRect(barX, barY, barW * motor.load, 6);
   }
 
   function drawMotorsPanel(x, y, w, h) {
-    drawPanelCard(x, y, w, h, "MOTOR INDICATORS");
-    drawMotorRow(x + 12, y + 32, w - 24, "MOTOR A", uiState.motorA);
-    drawMotorRow(x + 12, y + 78, w - 24, "MOTOR B", uiState.motorB);
+    drawPanelCard(x, y, w, h, "MOTOR SYSTEMS (A & B)");
+    drawMotorRow(x + 12, y + 32, w - 24, "MOTOR A", uiState.motorA, "#38bdf8");
+    drawMotorRow(x + 12, y + 78, w - 24, "MOTOR B", uiState.motorB, "#34d399");
   }
 
   function drawControlStation() {
@@ -585,6 +632,13 @@
   function render() {
     if (uiState.potentiometer.moveFeedback > 0) {
       uiState.potentiometer.moveFeedback = Math.max(0, uiState.potentiometer.moveFeedback - 0.04);
+    }
+
+    if (uiState.motorA.active) {
+      uiState.motorA.angle += 0.02 + uiState.motorA.load * 0.14;
+    }
+    if (uiState.motorB.active) {
+      uiState.motorB.angle += 0.02 + uiState.motorB.load * 0.14;
     }
 
     drawSkyAndAtmosphere();
