@@ -162,6 +162,10 @@
   const keysPressed = {
     left: false,
     right: false,
+    probeUp: false,
+    probeDown: false,
+    probeLeft: false,
+    probeRight: false,
   };
 
   window.addEventListener("keydown", (e) => {
@@ -172,6 +176,14 @@
       keysPressed.left = true;
     } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
       keysPressed.right = true;
+    } else if (e.key === "i" || e.key === "I") {
+      keysPressed.probeUp = true;
+    } else if (e.key === "k" || e.key === "K") {
+      keysPressed.probeDown = true;
+    } else if (e.key === "j" || e.key === "J") {
+      keysPressed.probeLeft = true;
+    } else if (e.key === "l" || e.key === "L") {
+      keysPressed.probeRight = true;
     }
   });
 
@@ -180,12 +192,24 @@
       keysPressed.left = false;
     } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
       keysPressed.right = false;
+    } else if (e.key === "i" || e.key === "I") {
+      keysPressed.probeUp = false;
+    } else if (e.key === "k" || e.key === "K") {
+      keysPressed.probeDown = false;
+    } else if (e.key === "j" || e.key === "J") {
+      keysPressed.probeLeft = false;
+    } else if (e.key === "l" || e.key === "L") {
+      keysPressed.probeRight = false;
     }
   });
 
   window.addEventListener("blur", () => {
     keysPressed.left = false;
     keysPressed.right = false;
+    keysPressed.probeUp = false;
+    keysPressed.probeDown = false;
+    keysPressed.probeLeft = false;
+    keysPressed.probeRight = false;
     endDrag();
   });
 
@@ -204,6 +228,119 @@
     { x: 480, y: GROUND_Y + 2, width: 82, height: 42, poolColor: "#22d3ee", active: true, eruption: 0 },
     { x: 785, y: GROUND_Y + 6, width: 68, height: 36, poolColor: "#38bdf8", active: true, eruption: 0 },
   ];
+
+  // Geothermal field probe & obstacle colliders (AABB)
+  const probe = {
+    x: 110,
+    y: GROUND_Y - 26,
+    w: 28,
+    h: 22,
+    speed: 3.0,
+    blocked: false,
+    hitFlash: 0,
+  };
+
+  const obstacles = [
+    // Rocks
+    { x: 28, y: GROUND_Y - 28, w: 54, h: 28, hitTimer: 0 },
+    { x: 263, y: GROUND_Y - 22, w: 44, h: 22, hitTimer: 0 },
+    { x: 364, y: GROUND_Y - 26, w: 52, h: 26, hitTimer: 0 },
+    { x: 596, y: GROUND_Y - 25, w: 48, h: 25, hitTimer: 0 },
+    { x: 685, y: GROUND_Y - 21, w: 40, h: 21, hitTimer: 0 },
+    { x: 876, y: GROUND_Y - 30, w: 58, h: 30, hitTimer: 0 },
+    // Geyser cones
+    ...geysers.map((g) => ({
+      x: g.x - g.width * 0.42,
+      y: g.y - g.height,
+      w: g.width * 0.84,
+      h: g.height,
+      hitTimer: 0,
+    })),
+  ];
+
+  function rectsOverlap(a, b) {
+    return (
+      a.x < b.x + b.w &&
+      a.x + a.w > b.x &&
+      a.y < b.y + b.h &&
+      a.y + a.h > b.y
+    );
+  }
+
+  function updateProbe() {
+    let dx = 0;
+    let dy = 0;
+    if (keysPressed.probeLeft) dx -= probe.speed;
+    if (keysPressed.probeRight) dx += probe.speed;
+    if (keysPressed.probeUp) dy -= probe.speed;
+    if (keysPressed.probeDown) dy += probe.speed;
+
+    probe.blocked = false;
+    if (probe.hitFlash > 0) probe.hitFlash = Math.max(0, probe.hitFlash - 0.06);
+    obstacles.forEach((o) => {
+      if (o.hitTimer > 0) o.hitTimer = Math.max(0, o.hitTimer - 0.06);
+    });
+
+    if (dx !== 0) {
+      const prevX = probe.x;
+      probe.x = Math.max(8, Math.min(WIDTH - probe.w - 8, probe.x + dx));
+      for (const obs of obstacles) {
+        if (rectsOverlap(probe, obs)) {
+          probe.x = prevX;
+          probe.blocked = true;
+          probe.hitFlash = 1.0;
+          obs.hitTimer = 1.0;
+          break;
+        }
+      }
+    }
+
+    if (dy !== 0) {
+      const prevY = probe.y;
+      probe.y = Math.max(95, Math.min(GROUND_Y - probe.h, probe.y + dy));
+      for (const obs of obstacles) {
+        if (rectsOverlap(probe, obs)) {
+          probe.y = prevY;
+          probe.blocked = true;
+          probe.hitFlash = 1.0;
+          obs.hitTimer = 1.0;
+          break;
+        }
+      }
+    }
+  }
+
+  function drawProbe() {
+    ctx.save();
+    // Collision feedback outline
+    if (probe.hitFlash > 0.05) {
+      ctx.strokeStyle = `rgba(239, 68, 68, ${probe.hitFlash.toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(probe.x - 3, probe.y - 3, probe.w + 6, probe.h + 6);
+    }
+
+    // Probe body
+    ctx.fillStyle = probe.blocked ? "#fca5a5" : "#38bdf8";
+    ctx.beginPath();
+    ctx.roundRect(probe.x, probe.y, probe.w, probe.h, 5);
+    ctx.fill();
+
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Probe sensor visor
+    ctx.fillStyle = "#e0f2fe";
+    ctx.fillRect(probe.x + 6, probe.y + 5, probe.w - 12, 6);
+
+    if (probe.blocked) {
+      ctx.fillStyle = "#ef4444";
+      ctx.font = "700 9px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("BLOCKED", probe.x + probe.w / 2, probe.y - 8);
+    }
+    ctx.restore();
+  }
 
   function drawSkyAndAtmosphere() {
     const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
@@ -938,6 +1075,7 @@
     updatePressure();
     updateVents();
     checkObjective();
+    updateProbe();
 
     const pot = uiState.potentiometer;
     const keySpeed = 0.015;
@@ -971,6 +1109,7 @@
     drawGroundAndPlatforms();
     drawRocks();
     drawGeysers();
+    drawProbe();
     drawSteam();
     drawTitle();
     drawResourceHUD();
