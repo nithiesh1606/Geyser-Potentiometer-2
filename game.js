@@ -391,6 +391,7 @@
     if (lvl === 2) {
       uiState.levelName = "THERMAL RIDGE";
       uiState.pressurePsi = 45;
+      uiState.objective.tolerance = 0.25; // Tighter precision for Level 2
       uiState.objective.targetA = 9.0;
       uiState.objective.targetB = 3.0;
       uiState.tutorial.step = 4; // Skip Level 1 tutorial
@@ -405,6 +406,7 @@
     } else {
       uiState.levelName = "CALM BASIN";
       uiState.pressurePsi = 32;
+      uiState.objective.tolerance = 0.4;
       uiState.objective.targetA = 8.4;
       uiState.objective.targetB = 3.6;
       geysers.length = 0;
@@ -1181,11 +1183,12 @@
     if (uiState.levelComplete) return;
 
     const obj = uiState.objective;
+    const safePressure = !uiState.eruptionCycleActive && uiState.pressurePsi < PRESSURE_CRITICAL_PSI;
     const bothActive = uiState.motorA.active && uiState.motorB.active;
     const metA = Math.abs(uiState.motorA.voltage - obj.targetA) <= obj.tolerance;
     const metB = Math.abs(uiState.motorB.voltage - obj.targetB) <= obj.tolerance;
 
-    if (bothActive && metA && metB) {
+    if (safePressure && bothActive && metA && metB) {
       obj.completed = true;
       obj.completeTimer += 1;
       if (obj.completeTimer >= 60) {
