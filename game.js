@@ -530,13 +530,34 @@
   function drawPressureAndStatusPanel(x, y, w, h) {
     drawPanelCard(x, y, w, h, "CENTRAL PRESSURE GAUGE");
 
+    const pState = uiState.pressureState || "SAFE";
+    const stateColor =
+      pState === "CRITICAL" ? "#ef4444" : pState === "WARNING" ? "#f59e0b" : "#34d399";
+
+    // Zone badge in top-right of panel
+    ctx.fillStyle =
+      pState === "CRITICAL"
+        ? "rgba(239, 68, 68, 0.2)"
+        : pState === "WARNING"
+        ? "rgba(245, 158, 11, 0.2)"
+        : "rgba(34, 197, 94, 0.16)";
+    ctx.beginPath();
+    ctx.roundRect(x + w - 76, y + 6, 64, 16, 4);
+    ctx.fill();
+
+    ctx.fillStyle = stateColor;
+    ctx.font = "700 9px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(pState, x + w - 44, y + 14);
+
     const cx = x + w / 2;
     const cy = y + 76;
     const r = 42;
     const startA = Math.PI * 0.85;
     const endA = Math.PI * 2.15;
 
-    // Zone arcs: Green (safe), Amber (caution), Red (danger)
+    // Zone arcs: Green (safe), Amber (warning), Red (critical)
     const zones = [
       { from: 0, to: 0.6, color: "#22c55e" },
       { from: 0.6, to: 0.82, color: "#f59e0b" },
@@ -574,10 +595,10 @@
     ctx.fill();
 
     // PSI readout
-    ctx.fillStyle = "#e0f2fe";
+    ctx.fillStyle = stateColor;
     ctx.font = "700 13px monospace";
     ctx.textAlign = "center";
-    ctx.fillText(`${uiState.pressurePsi} PSI`, cx, cy + 16);
+    ctx.fillText(`${Math.round(uiState.pressurePsi)} PSI`, cx, cy + 16);
 
     // Game status display bar at bottom of center panel
     ctx.fillStyle = "#0e151f";
@@ -585,7 +606,7 @@
     ctx.roundRect(x + 12, y + h - 28, w - 24, 20, 4);
     ctx.fill();
 
-    ctx.fillStyle = "#34d399";
+    ctx.fillStyle = stateColor;
     ctx.font = "700 10px monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -681,7 +702,37 @@
     drawMotorsPanel(pad * 3 + panelW * 2, panelY, panelW, panelH);
   }
 
+  const PRESSURE_WARNING_PSI = 60;
+  const PRESSURE_CRITICAL_PSI = 82;
+
+  function updatePressure() {
+    // Continuous geothermal pressure buildup during gameplay
+    uiState.pressurePsi = Math.min(100, uiState.pressurePsi + 0.03);
+
+    const psi = uiState.pressurePsi;
+    if (psi >= PRESSURE_CRITICAL_PSI) {
+      uiState.pressureState = "CRITICAL";
+      uiState.statusText = "CRITICAL: REDLINE PRESSURE REACHED!";
+    } else if (psi >= PRESSURE_WARNING_PSI) {
+      uiState.pressureState = "WARNING";
+      uiState.statusText = "WARNING: PRESSURE APPROACHING REDLINE";
+    } else {
+      uiState.pressureState = "SAFE";
+      if (uiState.motorA.active && uiState.motorB.active) {
+        uiState.statusText = "SYSTEM READY • MOTORS A & B ACTIVE";
+      } else if (uiState.motorA.active) {
+        uiState.statusText = "MOTOR A ACTIVE • MOTOR B INACTIVE";
+      } else if (uiState.motorB.active) {
+        uiState.statusText = "MOTOR B ACTIVE • MOTOR A INACTIVE";
+      } else {
+        uiState.statusText = "MOTORS IDLE • LOW VOLTAGE";
+      }
+    }
+  }
+
   function render() {
+    updatePressure();
+
     const pot = uiState.potentiometer;
     const keySpeed = 0.015;
     if (keysPressed.left && !keysPressed.right) {
