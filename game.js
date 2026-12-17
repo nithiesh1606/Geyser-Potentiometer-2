@@ -195,13 +195,11 @@
     } else if (e.key === "l" || e.key === "L") {
       keysPressed.probeRight = true;
     } else if ((e.key === "r" || e.key === "R") && uiState.levelComplete) {
-      uiState.levelComplete = false;
-      uiState.pressurePsi = 32;
-      uiState.energy = 100;
-      uiState.objective.completedCount = 0;
-      uiState.objective.targetA = 8.4;
-      uiState.objective.targetB = 3.6;
-      updatePotentiometer(0.5, true);
+      loadLevel(uiState.level);
+    } else if ((e.key === "n" || e.key === "N" || e.key === "2") && (uiState.levelComplete || uiState.level === 1)) {
+      if (uiState.levelComplete || e.key === "2") loadLevel(2);
+    } else if (e.key === "1") {
+      loadLevel(1);
     }
   });
 
@@ -360,17 +358,55 @@
     ctx.restore();
   }
 
+  function loadLevel(lvl) {
+    uiState.level = lvl;
+    uiState.levelComplete = false;
+    uiState.energy = 100;
+    uiState.objective.completedCount = 0;
+    updatePotentiometer(0.5, true);
+    probe.x = 110;
+    probe.y = GROUND_Y - 26;
+
+    if (lvl === 2) {
+      uiState.levelName = "THERMAL RIDGE";
+      uiState.pressurePsi = 45;
+      uiState.objective.targetA = 9.0;
+      uiState.objective.targetB = 3.0;
+      uiState.tutorial.step = 4; // Skip Level 1 tutorial
+      geysers.length = 0;
+      geysers.push(
+        { x: 135, y: GROUND_Y + 4, width: 58, height: 32, poolColor: "#fb923c", active: true, eruption: 0 },
+        { x: 310, y: GROUND_Y + 3, width: 68, height: 38, poolColor: "#f97316", active: true, eruption: 0 },
+        { x: 480, y: GROUND_Y + 2, width: 82, height: 42, poolColor: "#fb923c", active: true, eruption: 0 },
+        { x: 650, y: GROUND_Y + 4, width: 66, height: 36, poolColor: "#f97316", active: true, eruption: 0 },
+        { x: 825, y: GROUND_Y + 6, width: 64, height: 34, poolColor: "#fb923c", active: true, eruption: 0 }
+      );
+    } else {
+      uiState.levelName = "CALM BASIN";
+      uiState.pressurePsi = 32;
+      uiState.objective.targetA = 8.4;
+      uiState.objective.targetB = 3.6;
+      geysers.length = 0;
+      geysers.push(
+        { x: 185, y: GROUND_Y + 4, width: 64, height: 34, poolColor: "#38bdf8", active: true, eruption: 0 },
+        { x: 480, y: GROUND_Y + 2, width: 82, height: 42, poolColor: "#22d3ee", active: true, eruption: 0 },
+        { x: 785, y: GROUND_Y + 6, width: 68, height: 36, poolColor: "#38bdf8", active: true, eruption: 0 }
+      );
+    }
+  }
+
   function drawSkyAndAtmosphere() {
+    const isL2 = uiState.level === 2;
     const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
-    sky.addColorStop(0, "#121c2b");
-    sky.addColorStop(0.55, "#1f3247");
-    sky.addColorStop(1, "#334e5e");
+    sky.addColorStop(0, isL2 ? "#1f121b" : "#121c2b");
+    sky.addColorStop(0.55, isL2 ? "#3b1f2b" : "#1f3247");
+    sky.addColorStop(1, isL2 ? "#593038" : "#334e5e");
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, WIDTH, GROUND_Y + 10);
 
     const glow = ctx.createRadialGradient(WIDTH / 2, GROUND_Y, 40, WIDTH / 2, GROUND_Y, 460);
-    glow.addColorStop(0, "rgba(56, 189, 248, 0.18)");
-    glow.addColorStop(0.5, "rgba(251, 146, 60, 0.08)");
+    glow.addColorStop(0, isL2 ? "rgba(251, 146, 60, 0.25)" : "rgba(56, 189, 248, 0.18)");
+    glow.addColorStop(0.5, isL2 ? "rgba(239, 68, 68, 0.12)" : "rgba(251, 146, 60, 0.08)");
     glow.addColorStop(1, "rgba(18, 28, 43, 0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, WIDTH, GROUND_Y + 10);
@@ -723,11 +759,18 @@
     potTrackBounds.w = trackW;
     potTrackBounds.h = trackH;
 
-    // Terminal labels
+    // Terminal labels (plus dual-node markers in Level 2)
     ctx.fillStyle = "#94a3b8";
     ctx.font = "700 9px system-ui, sans-serif";
     ctx.textAlign = "left";
     ctx.fillText("TAP A", trackX, trackY - 14);
+    if (uiState.level === 2) {
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fb923c";
+      ctx.fillText("NODE 1", trackX + trackW * 0.25, trackY - 14);
+      ctx.fillText("NODE 2", trackX + trackW * 0.75, trackY - 14);
+    }
+    ctx.fillStyle = "#94a3b8";
     ctx.textAlign = "right";
     ctx.fillText("TAP B", trackX + trackW, trackY - 14);
 
@@ -1033,8 +1076,8 @@
   function updatePressure() {
     updateResources();
 
-    // Calm Level 1 geothermal buildup vs active motor venting relief
-    const buildup = 0.025;
+    // Geothermal buildup (higher in Level 2) vs active motor venting relief
+    const buildup = uiState.level === 2 ? 0.042 : 0.025;
     const relief =
       (uiState.motorA.active ? uiState.motorA.load * 0.035 : 0) +
       (uiState.motorB.active ? uiState.motorB.load * 0.035 : 0);
@@ -1127,7 +1170,7 @@
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#4ade80";
     ctx.font = "800 28px system-ui, sans-serif";
-    ctx.fillText("LEVEL 1 COMPLETE!", WIDTH / 2, 175);
+    ctx.fillText(`LEVEL ${uiState.level} COMPLETE!`, WIDTH / 2, 175);
 
     ctx.fillStyle = "#cbd5e1";
     ctx.font = "500 15px system-ui, sans-serif";
@@ -1135,7 +1178,10 @@
 
     ctx.fillStyle = "#7dd3fc";
     ctx.font = "700 13px monospace";
-    ctx.fillText("Press [R] to Play Again", WIDTH / 2, 248);
+    const prompt = uiState.level === 1
+      ? "Press [N] for Level 2  •  [R] to Replay"
+      : "Press [R] to Replay  •  [1] for Level 1";
+    ctx.fillText(prompt, WIDTH / 2, 248);
     ctx.restore();
   }
 
