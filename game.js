@@ -26,13 +26,15 @@
       voltageIn: 12.0,
       voltageA: 6.0, // Left-side / Motor A tap
       voltageB: 6.0, // Right-side / Motor B tap
+      percentA: 50,
+      percentB: 50,
       isDragging: false,
       isHovered: false,
       moveFeedback: 0, // 0..1 visual pulse when slider moves
     },
     pressurePsi: 42,
-    motorA: { active: true, voltage: 6.0, load: 0.5, angle: 0 },
-    motorB: { active: true, voltage: 6.0, load: 0.5, angle: 0 },
+    motorA: { active: true, voltage: 6.0, percent: 50, load: 0.5, angle: 0 },
+    motorB: { active: true, voltage: 6.0, percent: 50, load: 0.5, angle: 0 },
     statusText: "SYSTEM READY • MOTORS A & B ACTIVE",
   };
 
@@ -42,10 +44,12 @@
   function syncMotorsFromPotentiometer() {
     const pot = uiState.potentiometer;
     uiState.motorA.voltage = pot.voltageA;
+    uiState.motorA.percent = pot.percentA;
     uiState.motorA.load = pot.voltageA / pot.voltageIn;
     uiState.motorA.active = pot.voltageA >= MOTOR_ACTIVE_THRESHOLD_V;
 
     uiState.motorB.voltage = pot.voltageB;
+    uiState.motorB.percent = pot.percentB;
     uiState.motorB.load = pot.voltageB / pot.voltageIn;
     uiState.motorB.active = pot.voltageB >= MOTOR_ACTIVE_THRESHOLD_V;
 
@@ -61,15 +65,23 @@
   }
 
   function updatePotentiometer(newPos) {
+    if (!Number.isFinite(newPos)) return;
+
     const clamped = Math.max(0, Math.min(1, newPos));
     const pot = uiState.potentiometer;
     if (Math.abs(clamped - pot.position) > 0.0001) {
       pot.moveFeedback = 1.0;
     }
     pot.position = clamped;
-    // Voltage distribution across the two legs connected to Motor A & B
-    pot.voltageA = +(pot.voltageIn * (1 - clamped)).toFixed(1);
-    pot.voltageB = +(pot.voltageIn * clamped).toFixed(1);
+
+    // Voltage division: Motor A from slider position, Motor B from remaining voltage
+    const rawA = Math.round(pot.voltageIn * (1 - clamped) * 10) / 10;
+    pot.voltageA = Math.max(0, Math.min(pot.voltageIn, rawA));
+    pot.voltageB = Math.round((pot.voltageIn - pot.voltageA) * 10) / 10;
+
+    pot.percentA = Math.round((pot.voltageA / pot.voltageIn) * 100);
+    pot.percentB = 100 - pot.percentA;
+
     syncMotorsFromPotentiometer();
   }
 
@@ -450,8 +462,18 @@
     const boxY = y + 78;
     const boxW = (w - 36) / 2;
     const boxes = [
-      { label: "TAP A (MOTOR A)", value: `${pot.voltageA.toFixed(1)} V`, bx: x + 14, color: "#38bdf8" },
-      { label: "TAP B (MOTOR B)", value: `${pot.voltageB.toFixed(1)} V`, bx: x + 22 + boxW, color: "#34d399" },
+      {
+        label: `TAP A (${pot.percentA}%)`,
+        value: `${pot.voltageA.toFixed(1)} V`,
+        bx: x + 14,
+        color: "#38bdf8",
+      },
+      {
+        label: `TAP B (${pot.percentB}%)`,
+        value: `${pot.voltageB.toFixed(1)} V`,
+        bx: x + 22 + boxW,
+        color: "#34d399",
+      },
     ];
 
     boxes.forEach((b) => {
