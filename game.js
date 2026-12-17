@@ -147,12 +147,34 @@
   canvas.addEventListener("pointercancel", endDrag);
   window.addEventListener("blur", () => endDrag());
 
+  const keysPressed = {
+    left: false,
+    right: false,
+  };
+
   window.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
-      updatePotentiometer(uiState.potentiometer.position - 0.03);
-    } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
-      updatePotentiometer(uiState.potentiometer.position + 0.03);
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === " ") {
+      e.preventDefault();
     }
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+      keysPressed.left = true;
+    } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+      keysPressed.right = true;
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+      keysPressed.left = false;
+    } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+      keysPressed.right = false;
+    }
+  });
+
+  window.addEventListener("blur", () => {
+    keysPressed.left = false;
+    keysPressed.right = false;
+    endDrag();
   });
 
   // Steam particle state for gentle ambient motion
@@ -661,6 +683,13 @@
 
   function render() {
     const pot = uiState.potentiometer;
+    const keySpeed = 0.015;
+    if (keysPressed.left && !keysPressed.right) {
+      updatePotentiometer(pot.targetPosition - keySpeed);
+    } else if (keysPressed.right && !keysPressed.left) {
+      updatePotentiometer(pot.targetPosition + keySpeed);
+    }
+
     if (Math.abs(pot.targetPosition - pot.position) > 0.0005) {
       pot.position += (pot.targetPosition - pot.position) * 0.28;
       updatePotentiometer(pot.targetPosition);
