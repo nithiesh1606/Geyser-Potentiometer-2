@@ -52,6 +52,11 @@
       totalObjectives: 3,
       completeTimer: 0,
     },
+    tutorial: {
+      step: 0, // 0..3, 4 = done
+      timer: 0,
+      movedSlider: false,
+    },
     statusText: "SYSTEM READY • MOTORS A & B ACTIVE",
   };
 
@@ -88,6 +93,7 @@
     const pot = uiState.potentiometer;
     if (Math.abs(clamped - pot.targetPosition) > 0.0001) {
       pot.moveFeedback = 1.0;
+      uiState.tutorial.movedSlider = true;
     }
     pot.targetPosition = clamped;
     if (immediate) {
@@ -1133,11 +1139,61 @@
     ctx.restore();
   }
 
+  const TUTORIAL_STEPS = [
+    "STEP 1/4 • POTENTIOMETER: Splits 12.0V between Motor A & Motor B. Move the slider to begin.",
+    "STEP 2/4 • WIPER CONTACT: Drag the wiper along the track or press ← / → (A / D).",
+    "STEP 3/4 • VOLTAGE DIVISION: Left boosts Motor A; Right boosts Motor B.",
+    "STEP 4/4 • PRESSURE: Active motors vent steam to keep PSI safe. Match Target A & B!",
+  ];
+
+  function updateTutorial() {
+    const tut = uiState.tutorial;
+    if (tut.step >= TUTORIAL_STEPS.length || uiState.levelComplete) return;
+
+    tut.timer += 1;
+    if (tut.step === 0 && tut.movedSlider) {
+      tut.step = 1;
+      tut.timer = 0;
+      tut.movedSlider = false;
+    } else if (tut.step === 1 && (tut.movedSlider || tut.timer > 180)) {
+      tut.step = 2;
+      tut.timer = 0;
+      tut.movedSlider = false;
+    } else if (tut.step === 2 && tut.timer > 180) {
+      tut.step = 3;
+      tut.timer = 0;
+    } else if (tut.step === 3 && uiState.objective.completedCount >= 1) {
+      tut.step = 4;
+    }
+  }
+
+  function drawTutorialBanner() {
+    const tut = uiState.tutorial;
+    if (tut.step >= TUTORIAL_STEPS.length || uiState.levelComplete) return;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.beginPath();
+    ctx.roundRect(WIDTH / 2 - 290, 94, 580, 26, 6);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = "#e0f2fe";
+    ctx.font = "600 11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(TUTORIAL_STEPS[tut.step], WIDTH / 2, 107);
+    ctx.restore();
+  }
+
   function render() {
     updatePressure();
     updateVents();
     checkObjective();
     updateProbe();
+    updateTutorial();
 
     const pot = uiState.potentiometer;
     const keySpeed = 0.015;
@@ -1174,6 +1230,7 @@
     drawProbe();
     drawSteam();
     drawTitle();
+    drawTutorialBanner();
     drawResourceHUD();
     drawObjectiveHUD();
     drawLevelCompleteOverlay();
